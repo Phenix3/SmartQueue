@@ -2,29 +2,28 @@ import { Head, router } from '@inertiajs/react';
 import { DisplayPageProps } from '@/types';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Users, Clock, TrendingUp, Volume2, Wifi, ChevronRight } from 'lucide-react';
+import { Users, Clock, TrendingUp, Volume2, Wifi, ChevronRight, WifiOff } from 'lucide-react';
 import { formatDistanceToNow, format } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { useEffect, useState } from 'react';
+import { useDisplayUpdates } from '@/hooks/use-realtime-updates';
 
-export default function DisplayPage({ site, recentTickets, currentDateTime }: DisplayPageProps) {
+export default function DisplayPage({ site: initialSite, recentTickets: initialTickets, currentDateTime }: DisplayPageProps) {
     const [currentTime, setCurrentTime] = useState(new Date(currentDateTime));
-    const [ticketQueue, setTicketQueue] = useState(recentTickets);
+    const [ticketQueue, setTicketQueue] = useState(initialTickets);
+    const [site, setSite] = useState(initialSite);
+    const [lastUpdate, setLastUpdate] = useState<Date>(new Date());
 
-    // Auto-refresh every 15 seconds
-    useEffect(() => {
-        const refreshInterval = setInterval(() => {
-            router.reload({ 
-                only: ['recentTickets', 'site', 'currentDateTime'], 
-                preserveScroll: true,
-                onSuccess: (page) => {
-                    setTicketQueue(page.props.recentTickets as any);
-                }
-            });
-        }, 15000);
-        
-        return () => clearInterval(refreshInterval);
-    }, []);
+    // Real-time updates
+    const { isPolling } = useDisplayUpdates((data) => {
+        if (data.recentTickets) {
+            setTicketQueue(data.recentTickets);
+        }
+        if (data.site) {
+            setSite(data.site);
+        }
+        setLastUpdate(new Date());
+    });
 
     // Update time every second
     useEffect(() => {
@@ -103,8 +102,17 @@ export default function DisplayPage({ site, recentTickets, currentDateTime }: Di
                                     {site.name}
                                 </h1>
                                 <div className="flex items-center text-white/80 text-lg">
-                                    <Wifi className="w-5 h-5 mr-2" />
+                                    {isPolling ? (
+                                        <Wifi className="w-5 h-5 mr-2 text-green-400" />
+                                    ) : (
+                                        <WifiOff className="w-5 h-5 mr-2 text-red-400" />
+                                    )}
                                     Système de file d'attente en temps réel
+                                    {lastUpdate && (
+                                        <span className="ml-4 text-sm text-white/60">
+                                            • Mis à jour {lastUpdate.toLocaleTimeString('fr-FR')}
+                                        </span>
+                                    )}
                                 </div>
                             </div>
                             

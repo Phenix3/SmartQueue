@@ -6,20 +6,47 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Users, Clock, CheckCircle, AlertCircle, RefreshCw, Phone, UserCheck, Play } from 'lucide-react';
+import { Users, Clock, CheckCircle, AlertCircle, RefreshCw, Phone, UserCheck, Play, Wifi } from 'lucide-react';
+import { useOperatorUpdates } from '@/hooks/use-realtime-updates';
+import { useToast } from '@/components/ui/toast';
+import { useNotificationSound } from '@/hooks/use-notification-sound';
 
-export default function OperatorPage({ site }: OperatorPageProps) {
-    const [selectedCounter, setSelectedCounter] = useState<number>(site.counters[0]?.id || 1);
+export default function OperatorPage({ site: initialSite }: OperatorPageProps) {
+    const [site, setSite] = useState(initialSite);
+    const [selectedCounter, setSelectedCounter] = useState<number>(initialSite.counters[0]?.id || 1);
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [lastUpdate, setLastUpdate] = useState<Date>(new Date());
+    const { addToast, ToastContainer } = useToast();
+    const { playNewTicketSound, playSuccessSound, playCallTicketSound } = useNotificationSound();
     
-    // Auto-refresh every 30 seconds
-    useEffect(() => {
-        const interval = setInterval(() => {
-            router.reload({ only: ['site'], preserveScroll: true });
-        }, 30000);
-        return () => clearInterval(interval);
-    }, []);
+    // Real-time updates
+    const { refreshNow, isPolling } = useOperatorUpdates((updatedSite) => {
+        const previousTicketCounts = site.services.reduce((acc, service) => {
+            acc[service.id] = service.waiting_count || 0;
+            return acc;
+        }, {} as Record<number, number>);
+        
+        setSite(updatedSite);
+        setLastUpdate(new Date());
+        
+        // Notify about new tickets
+        updatedSite.services.forEach(service => {
+            const previousCount = previousTicketCounts[service.id] || 0;
+            const currentCount = service.waiting_count || 0;
+            
+            if (currentCount > previousCount) {
+                const newTickets = currentCount - previousCount;
+                playNewTicketSound();
+                addToast({
+                    type: 'info',
+                    title: 'Nouveaux tickets',
+                    description: `${newTickets} nouveau${newTickets > 1 ? 'x' : ''} ticket${newTickets > 1 ? 's' : ''} pour ${service.name}`,
+                    duration: 3000
+                });
+            }
+        });
+    });
     
     const handleTicketAction = async (ticketId: number, action: string) => {
         setIsLoading(true);
@@ -42,8 +69,30 @@ export default function OperatorPage({ site }: OperatorPageProps) {
             const data = await response.json();
             
             if (data.success) {
-                // Refresh the page to get updated data
-                router.reload({ only: ['site'] });
+                // Trigger immediate refresh after action
+                refreshNow();
+                
+                // Show success notification
+                const actionNames = {
+                    'call': 'appelé',
+                    'complete': 'terminé',
+                    'no_show': 'marqué absent',
+                    'transfer': 'transféré',
+                    'cancel': 'annulé'
+                };
+                
+                if (action === 'call') {
+                    playCallTicketSound();
+                } else {
+                    playSuccessSound();
+                }
+                
+                addToast({
+                    type: 'success',
+                    title: 'Action réussie',
+                    description: `Ticket ${actionNames[action as keyof typeof actionNames] || action} avec succès`,
+                    duration: 2000
+                });
             } else {
                 setError(data.message || 'Une erreur est survenue');
             }
@@ -76,7 +125,14 @@ export default function OperatorPage({ site }: OperatorPageProps) {
             const data = await response.json();
             
             if (data.success) {
-                router.reload({ only: ['site'] });
+                refreshNow();
+                playCallTicketSound();
+                addToast({
+                    type: 'success',
+                    title: 'Ticket appelé',
+                    description: `Le prochain ticket a été appelé avec succès`,
+                    duration: 2000
+                });
             } else {
                 setError(data.message || 'Aucun ticket en attente');
             }
@@ -112,7 +168,7 @@ export default function OperatorPage({ site }: OperatorPageProps) {
     };
 
     const handleRefresh = () => {
-        router.reload({ only: ['site'] });
+        refreshNow();
     };
 
     return (
@@ -128,9 +184,22 @@ export default function OperatorPage({ site }: OperatorPageProps) {
                                 <h1 className="text-2xl font-bold text-gray-900">
                                     Interface Opérateur - {site.name}
                                 </h1>
-                                <p className="text-gray-600">
-                                    Gestion des files d'attente - {new Date().toLocaleDateString('fr-FR')}
-                                </p>
+                                <div className="flex items-center space-x-4">
+                                    <p className="text-gray-600">
+                                        Gestion des files d'attente - {new Date().toLocaleDateString('fr-FR')}
+                                    </p>
+                                    <div className="flex items-center text-sm">
+                                        <div className={`w-2 h-2 rounded-full mr-2 ${isPolling ? 'bg-green-500 animate-pulse' : 'bg-red-500'}`} />
+                                        <span className="text-gray-500">
+                                            {isPolling ? 'Temps réel' : 'Hors ligne'}
+                                        </span>
+                                        {lastUpdate && (
+                                            <span className="text-gray-400 ml-2">
+                                                • Mis à jour {lastUpdate.toLocaleTimeString('fr-FR')}
+                                            </span>
+                                        )}
+                                    </div>
+                                </div>
                             </div>
                             
                             {/* Actions et sélection guichet */}
@@ -393,6 +462,7 @@ export default function OperatorPage({ site }: OperatorPageProps) {
                     </Tabs>
                 </div>
             </div>
+            <ToastContainer />
         </>
     );
 }
