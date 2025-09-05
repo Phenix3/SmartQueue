@@ -4,27 +4,58 @@ import { ServiceButton } from '@/components/smartqueue/service-button';
 import { useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { QrCode, Printer, Home } from 'lucide-react';
+import { QrCode, Printer, Home, Loader } from 'lucide-react';
+import { router } from '@inertiajs/react';
+import { QRCode } from '@/components/smartqueue/qr-code';
 
 export default function KioskPage({ site }: KioskPageProps) {
     const [selectedService, setSelectedService] = useState<number | null>(null);
     const [createdTicket, setCreatedTicket] = useState<any | null>(null);
+    const [isCreating, setIsCreating] = useState(false);
+    const [error, setError] = useState<string | null>(null);
 
-    const handleServiceSelect = (serviceId: number) => {
+    const handleServiceSelect = async (serviceId: number) => {
         setSelectedService(serviceId);
+        setIsCreating(true);
+        setError(null);
         
-        // Simulation création ticket (à remplacer par appel API)
-        const service = site.services.find(s => s.id === serviceId);
-        if (service) {
-            const mockTicket = {
-                id: Math.floor(Math.random() * 1000),
-                number: `${service.short_code}-${String(Math.floor(Math.random() * 999) + 1).padStart(3, '0')}`,
-                service: service.name,
-                position: Math.floor(Math.random() * 10) + 1,
-                estimated_wait: `${Math.floor(Math.random() * 20) + 5} min`,
-                qr_url: `https://smartqueue.app/ticket/${Math.floor(Math.random() * 1000)}`
-            };
-            setCreatedTicket(mockTicket);
+        try {
+            const response = await fetch('/api/tickets', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '',
+                },
+                body: JSON.stringify({
+                    service_id: serviceId,
+                    channel: 'KIOSK',
+                }),
+            });
+
+            const data = await response.json();
+
+            if (data.success) {
+                setCreatedTicket({
+                    id: data.data.id,
+                    number: data.data.number,
+                    service: data.data.service.name,
+                    service_color: data.data.service.color,
+                    position: data.data.position,
+                    estimated_wait: `${data.data.estimated_wait_minutes} min`,
+                    qr_url: data.data.qr_url,
+                    created_at: data.data.created_at
+                });
+            } else {
+                setError(data.message || 'Erreur lors de la création du ticket');
+                setSelectedService(null);
+            }
+        } catch (err) {
+            console.error('Error creating ticket:', err);
+            setError('Erreur de connexion. Veuillez réessayer.');
+            setSelectedService(null);
+        } finally {
+            setIsCreating(false);
         }
     };
 
@@ -35,6 +66,8 @@ export default function KioskPage({ site }: KioskPageProps) {
     const handleReset = () => {
         setSelectedService(null);
         setCreatedTicket(null);
+        setError(null);
+        setIsCreating(false);
     };
 
     if (createdTicket) {
@@ -52,7 +85,10 @@ export default function KioskPage({ site }: KioskPageProps) {
                         <CardContent className="p-8 text-center space-y-6">
                             {/* Numéro de ticket */}
                             <div className="space-y-2">
-                                <div className="text-4xl font-bold text-green-600">
+                                <div 
+                                    className="text-4xl font-bold"
+                                    style={{ color: createdTicket.service_color || '#059669' }}
+                                >
                                     {createdTicket.number}
                                 </div>
                                 <div className="text-lg text-gray-600">
@@ -80,9 +116,13 @@ export default function KioskPage({ site }: KioskPageProps) {
                                 </div>
                             </div>
 
-                            {/* QR Code placeholder */}
+                            {/* QR Code */}
                             <div className="bg-gray-100 p-6 rounded-lg">
-                                <QrCode className="w-24 h-24 mx-auto mb-2 text-gray-600" />
+                                <QRCode 
+                                    value={createdTicket.qr_url}
+                                    size={120}
+                                    className="mx-auto mb-2"
+                                />
                                 <div className="text-sm text-gray-600">
                                     Scannez pour suivre votre ticket
                                 </div>
@@ -133,11 +173,54 @@ export default function KioskPage({ site }: KioskPageProps) {
                                 {site.name}
                             </h1>
                             <p className="text-lg text-gray-600">
-                                Sélectionnez le service souhaité pour prendre un ticket
+                                {isCreating 
+                                    ? "Création de votre ticket en cours..." 
+                                    : "Sélectionnez le service souhaité pour prendre un ticket"
+                                }
                             </p>
                         </div>
                     </div>
                 </div>
+
+                {/* Loading Overlay */}
+                {isCreating && (
+                    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+                        <Card className="w-96">
+                            <CardContent className="p-8 text-center space-y-4">
+                                <Loader className="w-12 h-12 animate-spin mx-auto text-blue-600" />
+                                <div className="text-xl font-semibold">Création de votre ticket</div>
+                                <div className="text-gray-600">Veuillez patienter...</div>
+                            </CardContent>
+                        </Card>
+                    </div>
+                )}
+
+                {/* Error Message */}
+                {error && (
+                    <div className="max-w-4xl mx-auto p-8">
+                        <Card className="bg-red-50 border-red-200">
+                            <CardContent className="p-6">
+                                <div className="flex items-center space-x-3 text-red-700">
+                                    <div className="w-6 h-6 bg-red-500 rounded-full flex items-center justify-center">
+                                        <span className="text-white text-sm">!</span>
+                                    </div>
+                                    <div>
+                                        <div className="font-semibold">Erreur</div>
+                                        <div className="text-sm">{error}</div>
+                                    </div>
+                                    <Button 
+                                        onClick={() => setError(null)} 
+                                        variant="outline" 
+                                        size="sm"
+                                        className="ml-auto"
+                                    >
+                                        Fermer
+                                    </Button>
+                                </div>
+                            </CardContent>
+                        </Card>
+                    </div>
+                )}
 
                 {/* Services Grid */}
                 <div className="max-w-4xl mx-auto p-8">
@@ -147,7 +230,7 @@ export default function KioskPage({ site }: KioskPageProps) {
                                 key={service.id}
                                 service={service}
                                 onClick={() => handleServiceSelect(service.id)}
-                                disabled={!service.is_active}
+                                disabled={!service.is_active || isCreating}
                             />
                         ))}
                     </div>

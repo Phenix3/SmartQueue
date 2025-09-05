@@ -13,12 +13,14 @@ class Site extends Model
         'organization_id',
         'name',
         'short_code',
+        'is_active',
         'settings',
     ];
 
     protected function casts(): array
     {
         return [
+            'is_active' => 'boolean',
             'settings' => 'array',
         ];
     }
