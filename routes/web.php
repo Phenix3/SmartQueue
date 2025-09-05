@@ -32,7 +32,6 @@ Route::get('/kiosk/{site?}', function ($siteId = 1) {
 Route::get('/operator/{site?}', function ($siteId = 1) {
     $site = Site::with(['services', 'counters'])
         ->findOrFail($siteId);
-    
     // Ajouter les données pour chaque service
     $site->services->each(function ($service) {
         $service->waiting_count = rand(1, 15); // Mock data

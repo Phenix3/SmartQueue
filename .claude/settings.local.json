@@ -12,7 +12,8 @@
       "Bash(npm install:*)",
       "Bash(npm run build:*)",
       "Bash(grep:*)",
-      "Bash(php artisan:*)"
+      "Bash(php artisan:*)",
+      "Bash(composer:*)"
     ]
   },
   "enableAllProjectMcpServers": true,
