@@ -1,6 +1,18 @@
 {
+  "permissions": {
+    "allow": [
+      "mcp__laravel-boost__application-info",
+      "Bash(php artisan make:enum:*)",
+      "Bash(php artisan make:migration:*)",
+      "Bash(php artisan migrate:fresh:*)",
+      "mcp__laravel-boost__database-schema",
+      "Bash(php artisan make:model:*)",
+      "mcp__laravel-boost__tinker",
+      "mcp__laravel-boost__database-query"
+    ]
+  },
+  "enableAllProjectMcpServers": true,
   "enabledMcpjsonServers": [
     "laravel-boost"
-  ],
-  "enableAllProjectMcpServers": true
+  ]
 }
