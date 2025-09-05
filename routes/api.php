@@ -13,6 +13,10 @@ Route::get('/sites/{site}/services', [SiteController::class, 'services']);
 // Public display routes (for TV screens)
 Route::get('/sites/{site}/queue/display', [QueueController::class, 'getDisplayData']);
 
+// Temporary public routes for operator interface (should be protected in production)
+Route::post('/tickets/{ticket}/actions', [TicketController::class, 'performAction']);
+Route::post('/queue/call-next', [QueueController::class, 'callNext']);
+
 // Protected routes (require authentication)
 Route::middleware(['auth:sanctum'])->group(function () {
     
@@ -23,6 +27,7 @@ Route::middleware(['auth:sanctum'])->group(function () {
     
     // Tickets (authenticated operations)
     Route::get('/tickets/{ticket}', [TicketController::class, 'show']);
+    Route::post('/tickets/{ticket}/actions', [TicketController::class, 'performAction']);
     Route::patch('/tickets/{ticket}/call', [TicketController::class, 'call']);
     Route::patch('/tickets/{ticket}/done', [TicketController::class, 'done']);
     Route::patch('/tickets/{ticket}/no-show', [TicketController::class, 'noShow']);
@@ -31,6 +36,7 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::get('/tickets/{ticket}/stats', [TicketController::class, 'stats']);
     
     // Queue Management (authenticated)
+    Route::post('/queue/call-next', [QueueController::class, 'callNext']);
     Route::get('/sites/{site}/queue/status', [QueueController::class, 'getSiteStatus']);
     Route::get('/services/{serviceId}/next-ticket', [QueueController::class, 'getNextTicket']);
     Route::get('/services/{serviceId}/metrics', [QueueController::class, 'getServiceMetrics']);

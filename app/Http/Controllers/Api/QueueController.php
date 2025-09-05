@@ -78,4 +78,50 @@ class QueueController extends Controller
             ], 422);
         }
     }
+
+    public function callNext(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'service_id' => 'required|integer|exists:services,id',
+            'counter_id' => 'required|integer|exists:counters,id',
+        ]);
+
+        try {
+            $nextTicket = $this->queueService->getNextTicketForService($validated['service_id']);
+            
+            if (!$nextTicket) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Aucun ticket en attente pour ce service'
+                ], 404);
+            }
+
+            $calledTicket = app(\App\Services\TicketService::class)->callTicket(
+                $nextTicket->id, 
+                $validated['counter_id']
+            );
+
+            return response()->json([
+                'success' => true,
+                'data' => [
+                    'id' => $calledTicket->id,
+                    'number' => $calledTicket->number,
+                    'status' => $calledTicket->status->value,
+                    'counter' => [
+                        'id' => $calledTicket->counter->id,
+                        'name' => $calledTicket->counter->name,
+                        'number' => $calledTicket->counter->number,
+                    ],
+                    'called_at' => $calledTicket->called_at->toISOString(),
+                ],
+                'message' => 'Prochain ticket appelé avec succès'
+            ]);
+
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage()
+            ], 422);
+        }
+    }
 }

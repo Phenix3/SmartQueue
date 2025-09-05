@@ -254,4 +254,68 @@ class TicketController extends Controller
             ->where('created_at', '<', $ticket->created_at)
             ->count() + 1;
     }
+
+    public function performAction(Request $request, Ticket $ticket): JsonResponse
+    {
+        $validated = $request->validate([
+            'action' => 'required|string|in:call,complete,no_show,transfer,cancel',
+            'counter_id' => 'nullable|integer|exists:counters,id',
+        ]);
+
+        try {
+            $action = $validated['action'];
+            $counterId = $validated['counter_id'] ?? null;
+
+            switch ($action) {
+                case 'call':
+                    if (!$counterId) {
+                        return response()->json([
+                            'success' => false,
+                            'message' => 'Counter ID is required for call action'
+                        ], 422);
+                    }
+                    $result = $this->ticketService->callTicket($ticket->id, $counterId);
+                    break;
+
+                case 'complete':
+                    $result = $this->ticketService->markTicketDone($ticket->id);
+                    break;
+
+                case 'no_show':
+                    $result = $this->ticketService->markTicketNoShow($ticket->id);
+                    break;
+
+                case 'transfer':
+                    $result = $this->ticketService->transferTicket($ticket->id);
+                    break;
+
+                case 'cancel':
+                    $result = $this->ticketService->cancelTicket($ticket->id);
+                    break;
+
+                default:
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Invalid action'
+                    ], 422);
+            }
+
+            return response()->json([
+                'success' => true,
+                'data' => [
+                    'id' => $result->id,
+                    'number' => $result->number,
+                    'status' => $result->status->value,
+                    'updated_at' => $result->updated_at->toISOString(),
+                ],
+                'message' => "Action '{$action}' effectuée avec succès"
+            ]);
+
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage()
+            ], 422);
+        }
+    }
 }

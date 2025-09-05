@@ -1,110 +1,118 @@
-import { Head } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
 import { OperatorPageProps, Ticket } from '@/types';
 import { TicketCard } from '@/components/smartqueue/ticket-card';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Users, Clock, CheckCircle, AlertCircle, RefreshCw } from 'lucide-react';
+import { Users, Clock, CheckCircle, AlertCircle, RefreshCw, Phone, UserCheck, Play } from 'lucide-react';
 
 export default function OperatorPage({ site }: OperatorPageProps) {
-    const [selectedCounter, setSelectedCounter] = useState<number | null>(null);
-    const [tickets, setTickets] = useState<Record<number, Ticket[]>>(() => {
-        // Mock tickets par service pour la démonstration
-        const mockTickets: Record<number, Ticket[]> = {};
+    const [selectedCounter, setSelectedCounter] = useState<number>(site.counters[0]?.id || 1);
+    const [isLoading, setIsLoading] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    
+    // Auto-refresh every 30 seconds
+    useEffect(() => {
+        const interval = setInterval(() => {
+            router.reload({ only: ['site'], preserveScroll: true });
+        }, 30000);
+        return () => clearInterval(interval);
+    }, []);
+    
+    const handleTicketAction = async (ticketId: number, action: string) => {
+        setIsLoading(true);
+        setError(null);
         
-        site.services.forEach(service => {
-            const serviceTickets: Ticket[] = [];
+        try {
+            const response = await fetch(`/api/tickets/${ticketId}/actions`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '',
+                },
+                body: JSON.stringify({
+                    action,
+                    counter_id: selectedCounter
+                }),
+            });
             
-            // Générer des tickets de démo
-            for (let i = 0; i < service.waiting_count; i++) {
-                const statuses: Ticket['status'][] = ['PENDING', 'CALLED', 'IN_SERVICE'];
-                const randomStatus = statuses[i % statuses.length];
-                
-                serviceTickets.push({
-                    id: service.id * 100 + i,
-                    site_id: site.id,
-                    service_id: service.id,
-                    number: `${service.short_code}-${String(i + 1).padStart(3, '0')}`,
-                    seq: i + 1,
-                    status: randomStatus,
-                    priority: i === 0 ? 1 : null,
-                    channel: 'KIOSK',
-                    counter_id: randomStatus !== 'PENDING' ? site.counters[0]?.id || null : null,
-                    called_at: randomStatus !== 'PENDING' ? new Date(Date.now() - Math.random() * 3600000).toISOString() : null,
-                    finished_at: null,
-                    created_at: new Date(Date.now() - Math.random() * 3600000).toISOString(),
-                    updated_at: new Date().toISOString(),
-                    service: service,
-                    counter: randomStatus !== 'PENDING' ? site.counters[0] : undefined,
-                });
+            const data = await response.json();
+            
+            if (data.success) {
+                // Refresh the page to get updated data
+                router.reload({ only: ['site'] });
+            } else {
+                setError(data.message || 'Une erreur est survenue');
             }
-            
-            mockTickets[service.id] = serviceTickets;
-        });
-        
-        return mockTickets;
-    });
-
-    const handleCall = (ticket: Ticket) => {
-        if (!selectedCounter) {
-            alert('Veuillez sélectionner un guichet');
-            return;
+        } catch (err) {
+            console.error('Error performing ticket action:', err);
+            setError('Erreur de connexion');
+        } finally {
+            setIsLoading(false);
         }
+    };
+    
+    const handleCallNext = async (serviceId: number) => {
+        setIsLoading(true);
+        setError(null);
         
-        setTickets(prev => ({
-            ...prev,
-            [ticket.service_id]: prev[ticket.service_id].map(t => 
-                t.id === ticket.id 
-                    ? { ...t, status: 'CALLED', counter_id: selectedCounter, called_at: new Date().toISOString() }
-                    : t
-            )
-        }));
+        try {
+            const response = await fetch(`/api/queue/call-next`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '',
+                },
+                body: JSON.stringify({
+                    service_id: serviceId,
+                    counter_id: selectedCounter
+                }),
+            });
+            
+            const data = await response.json();
+            
+            if (data.success) {
+                router.reload({ only: ['site'] });
+            } else {
+                setError(data.message || 'Aucun ticket en attente');
+            }
+        } catch (err) {
+            console.error('Error calling next ticket:', err);
+            setError('Erreur de connexion');
+        } finally {
+            setIsLoading(false);
+        }
     };
-
-    const handleDone = (ticket: Ticket) => {
-        setTickets(prev => ({
-            ...prev,
-            [ticket.service_id]: prev[ticket.service_id].map(t => 
-                t.id === ticket.id 
-                    ? { ...t, status: 'DONE', finished_at: new Date().toISOString() }
-                    : t
-            )
-        }));
-    };
-
-    const handleNoShow = (ticket: Ticket) => {
-        setTickets(prev => ({
-            ...prev,
-            [ticket.service_id]: prev[ticket.service_id].map(t => 
-                t.id === ticket.id 
-                    ? { ...t, status: 'NO_SHOW', finished_at: new Date().toISOString() }
-                    : t
-            )
-        }));
-    };
-
-    const handleTransfer = (ticket: Ticket) => {
-        // Logique de transfert - pour l'instant simple reset
-        setTickets(prev => ({
-            ...prev,
-            [ticket.service_id]: prev[ticket.service_id].map(t => 
-                t.id === ticket.id 
-                    ? { ...t, status: 'PENDING', counter_id: null, called_at: null }
-                    : t
-            )
-        }));
+    
+    const getServiceTickets = (serviceId: number, status?: string) => {
+        const service = site.services.find(s => s.id === serviceId);
+        if (!service?.tickets) return [];
+        
+        let tickets = service.tickets;
+        if (status) {
+            tickets = tickets.filter(t => t.status === status);
+        }
+        return tickets;
     };
 
     const getServiceStats = (serviceId: number) => {
-        const serviceTickets = tickets[serviceId] || [];
+        const service = site.services.find(s => s.id === serviceId);
+        if (!service) return { pending: 0, called: 0, inService: 0, completed: 0 };
+        
         return {
-            pending: serviceTickets.filter(t => t.status === 'PENDING').length,
-            called: serviceTickets.filter(t => t.status === 'CALLED').length,
-            inService: serviceTickets.filter(t => t.status === 'IN_SERVICE').length,
-            done: serviceTickets.filter(t => t.status === 'DONE').length,
+            pending: service.waiting_count || 0,
+            called: service.called_count || 0,
+            inService: getServiceTickets(serviceId, 'IN_SERVICE').length,
+            completed: service.completed_count || 0,
         };
+    };
+
+    const handleRefresh = () => {
+        router.reload({ only: ['site'] });
     };
 
     return (
@@ -121,29 +129,58 @@ export default function OperatorPage({ site }: OperatorPageProps) {
                                     Interface Opérateur - {site.name}
                                 </h1>
                                 <p className="text-gray-600">
-                                    Gestion des files d'attente
+                                    Gestion des files d'attente - {new Date().toLocaleDateString('fr-FR')}
                                 </p>
                             </div>
                             
-                            {/* Sélection guichet */}
+                            {/* Actions et sélection guichet */}
                             <div className="flex items-center gap-4">
-                                <label className="text-sm font-medium text-gray-700">
-                                    Guichet actuel:
-                                </label>
-                                <div className="flex gap-2">
-                                    {site.counters.map(counter => (
-                                        <Button
-                                            key={counter.id}
-                                            variant={selectedCounter === counter.id ? "default" : "outline"}
-                                            size="sm"
-                                            onClick={() => setSelectedCounter(counter.id)}
-                                        >
-                                            {counter.name}
-                                        </Button>
-                                    ))}
+                                <Button 
+                                    onClick={handleRefresh}
+                                    variant="outline" 
+                                    size="sm"
+                                    disabled={isLoading}
+                                >
+                                    <RefreshCw className={`w-4 h-4 mr-1 ${isLoading ? 'animate-spin' : ''}`} />
+                                    Actualiser
+                                </Button>
+                                
+                                <div className="flex items-center gap-2">
+                                    <label className="text-sm font-medium text-gray-700">
+                                        Guichet:
+                                    </label>
+                                    <div className="flex gap-1">
+                                        {site.counters.map(counter => (
+                                            <Button
+                                                key={counter.id}
+                                                variant={selectedCounter === counter.id ? "default" : "outline"}
+                                                size="sm"
+                                                onClick={() => setSelectedCounter(counter.id)}
+                                            >
+                                                {counter.name}
+                                            </Button>
+                                        ))}
+                                    </div>
                                 </div>
                             </div>
                         </div>
+                        
+                        {/* Error display */}
+                        {error && (
+                            <div className="mt-4 p-3 bg-red-50 border border-red-200 rounded-lg flex items-center justify-between">
+                                <div className="flex items-center text-red-700">
+                                    <AlertCircle className="w-5 h-5 mr-2" />
+                                    {error}
+                                </div>
+                                <Button 
+                                    onClick={() => setError(null)} 
+                                    variant="ghost" 
+                                    size="sm"
+                                >
+                                    ✕
+                                </Button>
+                            </div>
+                        )}
                     </div>
                 </div>
 
@@ -174,14 +211,16 @@ export default function OperatorPage({ site }: OperatorPageProps) {
 
                         {/* Contenu par service */}
                         {site.services.map((service) => {
-                            const serviceTickets = tickets[service.id] || [];
                             const stats = getServiceStats(service.id);
+                            const pendingTickets = getServiceTickets(service.id, 'PENDING');
+                            const calledTickets = getServiceTickets(service.id, 'CALLED');
+                            const inServiceTickets = getServiceTickets(service.id, 'IN_SERVICE');
                             
                             return (
                                 <TabsContent key={service.id} value={service.id.toString()}>
                                     <div className="space-y-6">
-                                        {/* Stats service */}
-                                        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                                        {/* Stats et actions service */}
+                                        <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
                                             <Card>
                                                 <CardContent className="p-4">
                                                     <div className="flex items-center gap-2">
@@ -199,7 +238,7 @@ export default function OperatorPage({ site }: OperatorPageProps) {
                                             <Card>
                                                 <CardContent className="p-4">
                                                     <div className="flex items-center gap-2">
-                                                        <AlertCircle className="w-5 h-5 text-yellow-600" />
+                                                        <Phone className="w-5 h-5 text-yellow-600" />
                                                         <div>
                                                             <p className="text-2xl font-bold text-yellow-600">
                                                                 {stats.called}
@@ -213,7 +252,7 @@ export default function OperatorPage({ site }: OperatorPageProps) {
                                             <Card>
                                                 <CardContent className="p-4">
                                                     <div className="flex items-center gap-2">
-                                                        <Users className="w-5 h-5 text-green-600" />
+                                                        <UserCheck className="w-5 h-5 text-green-600" />
                                                         <div>
                                                             <p className="text-2xl font-bold text-green-600">
                                                                 {stats.inService}
@@ -230,56 +269,123 @@ export default function OperatorPage({ site }: OperatorPageProps) {
                                                         <CheckCircle className="w-5 h-5 text-gray-600" />
                                                         <div>
                                                             <p className="text-2xl font-bold text-gray-600">
-                                                                {stats.done}
+                                                                {stats.completed}
                                                             </p>
                                                             <p className="text-sm text-gray-600">Terminés</p>
                                                         </div>
                                                     </div>
                                                 </CardContent>
                                             </Card>
+                                            
+                                            {/* Action rapide */}
+                                            <Card className="bg-blue-50 border-blue-200">
+                                                <CardContent className="p-4 flex items-center justify-center">
+                                                    <Button 
+                                                        onClick={() => handleCallNext(service.id)}
+                                                        disabled={isLoading || stats.pending === 0}
+                                                        className="bg-blue-600 hover:bg-blue-700 w-full"
+                                                        size="sm"
+                                                    >
+                                                        <Play className="w-4 h-4 mr-1" />
+                                                        Appeler suivant
+                                                    </Button>
+                                                </CardContent>
+                                            </Card>
                                         </div>
 
-                                        {/* Liste tickets */}
-                                        <Card>
-                                            <CardHeader>
-                                                <div className="flex items-center justify-between">
+                                        {/* Tickets en attente */}
+                                        {pendingTickets.length > 0 && (
+                                            <Card>
+                                                <CardHeader>
                                                     <CardTitle className="flex items-center gap-2">
-                                                        <div 
-                                                            className="w-4 h-4 rounded-full"
-                                                            style={{ backgroundColor: service.color }}
-                                                        />
-                                                        {service.name} - Tickets actifs
+                                                        <Clock className="w-5 h-5 text-blue-600" />
+                                                        Tickets en attente ({pendingTickets.length})
                                                     </CardTitle>
-                                                    <Button size="sm" variant="outline">
-                                                        <RefreshCw className="w-4 h-4 mr-1" />
-                                                        Actualiser
-                                                    </Button>
-                                                </div>
-                                            </CardHeader>
-                                            <CardContent>
-                                                {serviceTickets.length > 0 ? (
+                                                </CardHeader>
+                                                <CardContent>
                                                     <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4">
-                                                        {serviceTickets
-                                                            .filter(ticket => ticket.status !== 'DONE')
-                                                            .map((ticket) => (
+                                                        {pendingTickets.map((ticket) => (
                                                             <TicketCard
                                                                 key={ticket.id}
                                                                 ticket={ticket}
-                                                                onCall={() => handleCall(ticket)}
-                                                                onDone={() => handleDone(ticket)}
-                                                                onTransfer={() => handleTransfer(ticket)}
-                                                                onNoShow={() => handleNoShow(ticket)}
+                                                                onCall={() => handleTicketAction(ticket.id, 'call')}
+                                                                onDone={() => handleTicketAction(ticket.id, 'complete')}
+                                                                onTransfer={() => handleTicketAction(ticket.id, 'transfer')}
+                                                                onNoShow={() => handleTicketAction(ticket.id, 'no_show')}
                                                             />
                                                         ))}
                                                     </div>
-                                                ) : (
-                                                    <div className="text-center py-8 text-gray-500">
-                                                        <Users className="w-12 h-12 mx-auto mb-4 opacity-50" />
-                                                        <p>Aucun ticket en cours pour ce service</p>
-                                                    </div>
+                                                </CardContent>
+                                            </Card>
+                                        )}
+
+                                        {/* Tickets appelés et en service */}
+                                        {(calledTickets.length > 0 || inServiceTickets.length > 0) && (
+                                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                                                {calledTickets.length > 0 && (
+                                                    <Card>
+                                                        <CardHeader>
+                                                            <CardTitle className="flex items-center gap-2">
+                                                                <Phone className="w-5 h-5 text-yellow-600" />
+                                                                Tickets appelés ({calledTickets.length})
+                                                            </CardTitle>
+                                                        </CardHeader>
+                                                        <CardContent>
+                                                            <div className="space-y-4">
+                                                                {calledTickets.map((ticket) => (
+                                                                    <TicketCard
+                                                                        key={ticket.id}
+                                                                        ticket={ticket}
+                                                                        onCall={() => handleTicketAction(ticket.id, 'call')}
+                                                                        onDone={() => handleTicketAction(ticket.id, 'complete')}
+                                                                        onTransfer={() => handleTicketAction(ticket.id, 'transfer')}
+                                                                        onNoShow={() => handleTicketAction(ticket.id, 'no_show')}
+                                                                    />
+                                                                ))}
+                                                            </div>
+                                                        </CardContent>
+                                                    </Card>
                                                 )}
-                                            </CardContent>
-                                        </Card>
+                                                
+                                                {inServiceTickets.length > 0 && (
+                                                    <Card>
+                                                        <CardHeader>
+                                                            <CardTitle className="flex items-center gap-2">
+                                                                <UserCheck className="w-5 h-5 text-green-600" />
+                                                                En cours de service ({inServiceTickets.length})
+                                                            </CardTitle>
+                                                        </CardHeader>
+                                                        <CardContent>
+                                                            <div className="space-y-4">
+                                                                {inServiceTickets.map((ticket) => (
+                                                                    <TicketCard
+                                                                        key={ticket.id}
+                                                                        ticket={ticket}
+                                                                        onCall={() => handleTicketAction(ticket.id, 'call')}
+                                                                        onDone={() => handleTicketAction(ticket.id, 'complete')}
+                                                                        onTransfer={() => handleTicketAction(ticket.id, 'transfer')}
+                                                                        onNoShow={() => handleTicketAction(ticket.id, 'no_show')}
+                                                                    />
+                                                                ))}
+                                                            </div>
+                                                        </CardContent>
+                                                    </Card>
+                                                )}
+                                            </div>
+                                        )}
+
+                                        {/* Message si aucun ticket */}
+                                        {pendingTickets.length === 0 && calledTickets.length === 0 && inServiceTickets.length === 0 && (
+                                            <Card>
+                                                <CardContent className="py-12">
+                                                    <div className="text-center text-gray-500">
+                                                        <Users className="w-12 h-12 mx-auto mb-4 opacity-50" />
+                                                        <p className="text-lg font-medium mb-2">Aucun ticket actif</p>
+                                                        <p>Tous les clients ont été servis ou aucun ticket n'a été créé pour ce service aujourd'hui.</p>
+                                                    </div>
+                                                </CardContent>
+                                            </Card>
+                                        )}
                                     </div>
                                 </TabsContent>
                             );

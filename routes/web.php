@@ -36,11 +36,27 @@ Route::get('/kiosk/{site?}', function ($siteId = 1) {
 })->name('kiosk.index');
 
 Route::get('/operator/{site?}', function ($siteId = 1) {
-    $site = Site::with(['services', 'counters'])
+    $site = Site::with(['services.tickets' => function ($query) {
+        $query->whereDate('created_at', today())
+              ->orderBy('created_at', 'asc');
+    }, 'counters'])
+        ->where('is_active', true)
         ->findOrFail($siteId);
-    // Ajouter les données pour chaque service
+    
+    // Ajouter les statistiques pour chaque service
     $site->services->each(function ($service) {
-        $service->waiting_count = rand(1, 15); // Mock data
+        $service->waiting_count = $service->tickets()
+            ->where('status', TicketStatus::PENDING)
+            ->whereDate('created_at', today())
+            ->count();
+        $service->called_count = $service->tickets()
+            ->where('status', TicketStatus::CALLED)
+            ->whereDate('created_at', today())
+            ->count();
+        $service->completed_count = $service->tickets()
+            ->where('status', TicketStatus::DONE)
+            ->whereDate('created_at', today())
+            ->count();
     });
     
     return Inertia::render('operator/index', [
