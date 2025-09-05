@@ -183,7 +183,7 @@ export function usePWA(config: PWAConfig = {}) {
     // Installation automatique du Service Worker
     installServiceWorker().catch(console.error);
 
-    // Détecter l'installation
+    // Détecter l'installation (une seule fois)
     detectInstallation();
 
     // Prompt d'installation PWA
@@ -227,7 +227,7 @@ export function usePWA(config: PWAConfig = {}) {
       window.removeEventListener('offline', handleOffline);
       mediaQuery.removeEventListener('change', handleDisplayModeChange);
     };
-  }, [installServiceWorker, config, registration, syncOfflineActions, detectInstallation]);
+  }, [installServiceWorker, config, registration, syncOfflineActions]);
 
   return {
     status,

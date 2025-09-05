@@ -4,6 +4,11 @@ use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 use App\Models\Site;
 use App\TicketStatus;
+use App\Http\Controllers\Admin\AdminController;
+use App\Http\Controllers\Admin\OrganizationController;
+use App\Http\Controllers\Admin\SiteController;
+use App\Http\Controllers\Admin\DeviceController;
+use App\Http\Controllers\Admin\UserController;
 
 Route::get('/', function () {
     return Inertia::render('welcome');
@@ -113,6 +118,41 @@ Route::get('/ticket/{ticket}', function (\App\Models\Ticket $ticket) {
 Route::get('/offline', function () {
     return Inertia::render('offline');
 })->name('offline');
+
+// Routes d'administration
+Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function () {
+    // Dashboard principal
+    Route::get('/', [AdminController::class, 'index'])->name('dashboard');
+    
+    // Gestion des organisations
+    Route::resource('organizations', OrganizationController::class);
+    Route::get('organizations/{organization}/settings', [OrganizationController::class, 'settings'])->name('organizations.settings');
+    Route::put('organizations/{organization}/settings', [OrganizationController::class, 'updateSettings'])->name('organizations.settings.update');
+    
+    // Gestion des sites
+    Route::resource('sites', SiteController::class);
+    Route::put('sites/{site}/toggle-status', [SiteController::class, 'toggleStatus'])->name('sites.toggle-status');
+    Route::post('sites/{site}/duplicate', [SiteController::class, 'duplicate'])->name('sites.duplicate');
+    Route::get('sites/{site}/services', [SiteController::class, 'services'])->name('sites.services');
+    Route::post('sites/{site}/services', [SiteController::class, 'storeService'])->name('sites.services.store');
+    Route::get('sites/{site}/counters', [SiteController::class, 'counters'])->name('sites.counters');
+    Route::post('sites/{site}/counters', [SiteController::class, 'storeCounter'])->name('sites.counters.store');
+    
+    // Gestion des appareils
+    Route::resource('devices', DeviceController::class);
+    Route::put('devices/{device}/toggle-status', [DeviceController::class, 'toggleStatus'])->name('devices.toggle-status');
+    Route::get('devices/{device}/qr', [DeviceController::class, 'generateQr'])->name('devices.qr');
+    Route::post('devices/{device}/restart', [DeviceController::class, 'restart'])->name('devices.restart');
+    Route::put('devices/{device}/configure', [DeviceController::class, 'configure'])->name('devices.configure');
+    Route::post('devices/{device}/heartbeat', [DeviceController::class, 'heartbeat'])->name('devices.heartbeat');
+    
+    // Gestion des utilisateurs
+    Route::resource('users', UserController::class);
+    Route::put('users/{user}/toggle-status', [UserController::class, 'toggleStatus'])->name('users.toggle-status');
+    Route::put('users/{user}/reset-password', [UserController::class, 'resetPassword'])->name('users.reset-password');
+    Route::post('users/{user}/activity', [UserController::class, 'updateActivity'])->name('users.activity');
+    Route::get('users/{user}/sessions', [UserController::class, 'sessions'])->name('users.sessions');
+});
 
 require __DIR__.'/settings.php';
 require __DIR__.'/auth.php';
