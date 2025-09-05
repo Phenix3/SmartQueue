@@ -109,5 +109,10 @@ Route::get('/ticket/{ticket}', function (\App\Models\Ticket $ticket) {
     ]);
 })->name('ticket.show');
 
+// Route pour la page hors ligne (PWA)
+Route::get('/offline', function () {
+    return Inertia::render('offline');
+})->name('offline');
+
 require __DIR__.'/settings.php';
 require __DIR__.'/auth.php';

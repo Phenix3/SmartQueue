@@ -13,7 +13,13 @@
       "Bash(npm run build:*)",
       "Bash(grep:*)",
       "Bash(php artisan:*)",
-      "Bash(composer:*)"
+      "Bash(composer:*)",
+      "Bash(copy \"icon-192x192.svg\" \"icon-192x192.png\")",
+      "Bash(copy \"icon-192x192.svg\" \"icon-512x512.png\")",
+      "Bash(copy \"icon-192x192.svg\" \"icon-384x384.png\")",
+      "Bash(copy:*)",
+      "Bash(copy \"icon-192x192.svg\" \"icon-128x128.png\")",
+      "Bash(npm run dev:*)"
     ]
   },
   "enableAllProjectMcpServers": true,
