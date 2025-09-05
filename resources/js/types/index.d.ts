@@ -155,20 +155,21 @@ export interface OperatorPageProps {
     };
 }
 
-export interface DisplayPageProps {
+export interface DisplayPageProps extends PageProps {
     site: Site & {
-        services: Service[];
+        services: (Service & {
+            waiting_count?: number;
+            served_count?: number;
+            average_wait_time?: number;
+        })[];
         counters: Counter[];
         announcements: Announcement[];
     };
-    current_tickets: (Ticket & { 
-        service: Service; 
-        counter: Counter; 
-    })[];
-    waiting_queues: {
+    recentTickets: (Ticket & {
         service: Service;
-        waiting_count: number;
-    }[];
+        counter: Counter;
+    })[];
+    currentDateTime: string;
 }
 
 export interface AdminDashboardProps {

@@ -1,203 +1,282 @@
-import { Head } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
 import { DisplayPageProps } from '@/types';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Users, Clock } from 'lucide-react';
-import { formatDistanceToNow } from 'date-fns';
+import { Users, Clock, TrendingUp, Volume2, Wifi, ChevronRight } from 'lucide-react';
+import { formatDistanceToNow, format } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { useEffect, useState } from 'react';
 
-export default function DisplayPage({ site }: DisplayPageProps) {
-    const [currentTime, setCurrentTime] = useState(new Date());
+export default function DisplayPage({ site, recentTickets, currentDateTime }: DisplayPageProps) {
+    const [currentTime, setCurrentTime] = useState(new Date(currentDateTime));
+    const [ticketQueue, setTicketQueue] = useState(recentTickets);
 
-    // Mock data pour les tickets appelés récemment
-    const [recentTickets] = useState(() => {
-        const tickets = [];
-        const statuses = ['CALLED', 'IN_SERVICE'];
-        
-        for (let i = 0; i < 6; i++) {
-            const service = site.services[i % site.services.length];
-            const counter = site.counters[i % site.counters.length];
-            
-            tickets.push({
-                id: i,
-                number: `${service.short_code}-${String(i + 1).padStart(3, '0')}`,
-                service: service,
-                counter: counter,
-                status: statuses[i % statuses.length],
-                called_at: new Date(Date.now() - Math.random() * 3600000).toISOString(),
-            });
-        }
-        
-        return tickets.sort((a, b) => new Date(b.called_at).getTime() - new Date(a.called_at).getTime());
-    });
-
-    // Mock data pour les files d'attente
-    const [waitingQueues] = useState(() => {
-        return site.services.map(service => ({
-            service,
-            waiting_count: Math.floor(Math.random() * 15) + 1,
-        }));
-    });
-
-    // Mise à jour de l'heure
+    // Auto-refresh every 15 seconds
     useEffect(() => {
-        const interval = setInterval(() => {
+        const refreshInterval = setInterval(() => {
+            router.reload({ 
+                only: ['recentTickets', 'site', 'currentDateTime'], 
+                preserveScroll: true,
+                onSuccess: (page) => {
+                    setTicketQueue(page.props.recentTickets as any);
+                }
+            });
+        }, 15000);
+        
+        return () => clearInterval(refreshInterval);
+    }, []);
+
+    // Update time every second
+    useEffect(() => {
+        const timeInterval = setInterval(() => {
             setCurrentTime(new Date());
         }, 1000);
         
-        return () => clearInterval(interval);
+        return () => clearInterval(timeInterval);
     }, []);
+
+    // Auto-scroll for long lists
+    useEffect(() => {
+        if (ticketQueue.length > 6) {
+            const scrollInterval = setInterval(() => {
+                const container = document.getElementById('tickets-container');
+                if (container) {
+                    container.scrollBy({ top: 200, behavior: 'smooth' });
+                    if (container.scrollTop + container.clientHeight >= container.scrollHeight) {
+                        container.scrollTo({ top: 0, behavior: 'smooth' });
+                    }
+                }
+            }, 10000);
+            
+            return () => clearInterval(scrollInterval);
+        }
+    }, [ticketQueue.length]);
+
+    const getStatusInfo = (status: string) => {
+        switch (status) {
+            case 'CALLED':
+                return {
+                    text: 'Appelé',
+                    color: 'bg-yellow-500',
+                    textColor: 'text-yellow-900',
+                    bgColor: 'bg-yellow-50',
+                    icon: Volume2
+                };
+            case 'IN_SERVICE':
+                return {
+                    text: 'En service',
+                    color: 'bg-green-500',
+                    textColor: 'text-green-900',
+                    bgColor: 'bg-green-50',
+                    icon: Users
+                };
+            default:
+                return {
+                    text: status,
+                    color: 'bg-gray-500',
+                    textColor: 'text-gray-900',
+                    bgColor: 'bg-gray-50',
+                    icon: Clock
+                };
+        }
+    };
+
+    const totalWaiting = site.services.reduce((sum, service) => sum + (service.waiting_count || 0), 0);
+    const totalServed = site.services.reduce((sum, service) => sum + (service.served_count || 0), 0);
+    
+    // Calculer le temps d'attente moyen en évitant NaN
+    const totalWaitTime = site.services.reduce((sum, service) => sum + (service.average_wait_time || 0), 0);
+    const servicesWithData = site.services.filter(service => (service.average_wait_time || 0) > 0).length;
+    const avgWaitTime = servicesWithData > 0 ? totalWaitTime / servicesWithData : 0;
 
     return (
         <>
             <Head title={`Affichage - ${site.name}`} />
             
-            <div className="min-h-screen bg-gradient-to-br from-blue-900 to-indigo-900 text-white">
-                {/* Header */}
+            <div className="min-h-screen bg-gradient-to-br from-blue-900 via-blue-800 to-blue-900 text-white overflow-hidden">
+                {/* Header avec informations principales */}
                 <div className="bg-white/10 backdrop-blur-sm border-b border-white/20">
                     <div className="max-w-7xl mx-auto px-8 py-6">
                         <div className="flex items-center justify-between">
                             <div>
-                                <h1 className="text-4xl font-bold mb-2">
+                                <h1 className="text-4xl font-bold text-white mb-2">
                                     {site.name}
                                 </h1>
-                                <p className="text-xl text-white/80">
-                                    Tableau d'affichage
-                                </p>
+                                <div className="flex items-center text-white/80 text-lg">
+                                    <Wifi className="w-5 h-5 mr-2" />
+                                    Système de file d'attente en temps réel
+                                </div>
                             </div>
+                            
+                            {/* Horloge et date */}
                             <div className="text-right">
-                                <div className="text-3xl font-bold">
-                                    {currentTime.toLocaleTimeString('fr-FR', { 
-                                        hour: '2-digit', 
-                                        minute: '2-digit' 
-                                    })}
+                                <div className="text-5xl font-mono font-bold text-white">
+                                    {format(currentTime, 'HH:mm:ss', { locale: fr })}
                                 </div>
-                                <div className="text-lg text-white/80">
-                                    {currentTime.toLocaleDateString('fr-FR', {
-                                        weekday: 'long',
-                                        day: 'numeric',
-                                        month: 'long',
-                                        year: 'numeric'
-                                    })}
+                                <div className="text-xl text-white/80">
+                                    {format(currentTime, 'EEEE dd MMMM yyyy', { locale: fr })}
                                 </div>
+                            </div>
+                        </div>
+                        
+                        {/* Statistiques du jour */}
+                        <div className="mt-6 grid grid-cols-3 gap-6">
+                            <div className="bg-white/15 backdrop-blur-sm rounded-lg p-4 text-center">
+                                <div className="text-3xl font-bold text-white">
+                                    {totalWaiting}
+                                </div>
+                                <div className="text-white/80">En attente</div>
+                            </div>
+                            
+                            <div className="bg-white/15 backdrop-blur-sm rounded-lg p-4 text-center">
+                                <div className="text-3xl font-bold text-white">
+                                    {totalServed}
+                                </div>
+                                <div className="text-white/80">Servis aujourd'hui</div>
+                            </div>
+                            
+                            <div className="bg-white/15 backdrop-blur-sm rounded-lg p-4 text-center">
+                                <div className="text-3xl font-bold text-white">
+                                    {avgWaitTime > 0 ? `${Math.round(avgWaitTime)}min` : '--'}
+                                </div>
+                                <div className="text-white/80">Temps d'attente moyen</div>
                             </div>
                         </div>
                     </div>
                 </div>
 
-                <div className="max-w-7xl mx-auto p-8 grid grid-cols-3 gap-8 h-[calc(100vh-140px)]">
-                    {/* Colonne principale - Tickets appelés */}
-                    <div className="col-span-2 space-y-6">
-                        <Card className="bg-white/10 backdrop-blur-sm border-white/20 text-white">
-                            <CardHeader>
-                                <CardTitle className="text-2xl flex items-center gap-3">
-                                    <Users className="w-8 h-8" />
+                <div className="max-w-7xl mx-auto p-8 grid grid-cols-1 lg:grid-cols-3 gap-8 h-[calc(100vh-280px)]">
+                    {/* Tickets appelés récemment */}
+                    <div className="lg:col-span-2">
+                        <Card className="h-full bg-white/95 backdrop-blur-sm border-0 shadow-2xl">
+                            <CardHeader className="bg-gradient-to-r from-blue-600 to-blue-700 text-white">
+                                <CardTitle className="text-2xl flex items-center">
+                                    <Volume2 className="w-6 h-6 mr-3" />
                                     Tickets appelés
                                 </CardTitle>
                             </CardHeader>
-                            <CardContent>
-                                <div className="space-y-4">
-                                    {recentTickets.map((ticket, index) => (
-                                        <div
-                                            key={ticket.id}
-                                            className={`p-6 rounded-lg border transition-all duration-500 ${
-                                                index === 0
-                                                    ? 'bg-green-500/20 border-green-400/50 scale-105'
-                                                    : ticket.status === 'CALLED'
-                                                    ? 'bg-yellow-500/20 border-yellow-400/50'
-                                                    : 'bg-blue-500/20 border-blue-400/50'
-                                            }`}
-                                        >
-                                            <div className="flex items-center justify-between">
-                                                <div className="flex items-center gap-6">
-                                                    <div className="text-center">
-                                                        <div className={`text-4xl font-bold ${
-                                                            index === 0 ? 'text-green-400' : 'text-white'
-                                                        }`}>
-                                                            {ticket.number}
-                                                        </div>
-                                                        <div className="text-sm text-white/80">
-                                                            {ticket.service.name}
-                                                        </div>
-                                                    </div>
-                                                    
-                                                    <div className="text-center">
-                                                        <div className="text-3xl font-bold text-blue-400">
-                                                            {ticket.counter.number}
-                                                        </div>
-                                                        <div className="text-sm text-white/80">
-                                                            Guichet
-                                                        </div>
-                                                    </div>
-                                                </div>
+                            
+                            <CardContent className="p-0 h-[calc(100%-80px)] overflow-hidden">
+                                {ticketQueue.length > 0 ? (
+                                    <div 
+                                        id="tickets-container" 
+                                        className="h-full overflow-y-auto scrollbar-hide"
+                                        style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
+                                    >
+                                        <div className="space-y-1 p-4">
+                                            {ticketQueue.map((ticket, index) => {
+                                                const statusInfo = getStatusInfo(ticket.status);
+                                                const StatusIcon = statusInfo.icon;
                                                 
-                                                <div className="flex items-center gap-4">
-                                                    <Badge 
-                                                        className={`px-4 py-2 text-lg ${
-                                                            ticket.status === 'CALLED'
-                                                                ? 'bg-yellow-500 text-yellow-950'
-                                                                : 'bg-green-500 text-green-950'
-                                                        }`}
+                                                return (
+                                                    <div
+                                                        key={`${ticket.id}-${index}`}
+                                                        className={`
+                                                            flex items-center justify-between p-4 rounded-lg transition-all duration-500
+                                                            ${statusInfo.bgColor} border-l-4 ${statusInfo.color}
+                                                            ${index === 0 ? 'ring-2 ring-yellow-400 scale-[1.02] shadow-lg' : ''}
+                                                            hover:shadow-md
+                                                        `}
                                                     >
-                                                        {ticket.status === 'CALLED' ? 'Appelé' : 'En service'}
-                                                    </Badge>
-                                                    
-                                                    <div className="text-right text-white/70">
-                                                        <Clock className="w-5 h-5 mx-auto mb-1" />
-                                                        <div className="text-sm">
-                                                            {formatDistanceToNow(new Date(ticket.called_at), { 
-                                                                addSuffix: true,
-                                                                locale: fr 
-                                                            })}
+                                                        <div className="flex items-center space-x-4">
+                                                            {/* Numéro de ticket */}
+                                                            <div className="flex items-center">
+                                                                <div 
+                                                                    className="text-4xl font-bold mr-4"
+                                                                    style={{ color: ticket.service.color }}
+                                                                >
+                                                                    {ticket.number}
+                                                                </div>
+                                                                
+                                                                <div>
+                                                                    <div className="text-lg font-semibold text-gray-800">
+                                                                        {ticket.service.name}
+                                                                    </div>
+                                                                    <div className="text-sm text-gray-600">
+                                                                        {ticket.counter.name}
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                        
+                                                        <div className="flex items-center space-x-4">
+                                                            {/* Statut */}
+                                                            <Badge 
+                                                                className={`${statusInfo.color} text-white px-3 py-1 text-sm flex items-center`}
+                                                            >
+                                                                <StatusIcon className="w-4 h-4 mr-1" />
+                                                                {statusInfo.text}
+                                                            </Badge>
+                                                            
+                                                            {/* Temps depuis l'appel */}
+                                                            <div className="text-sm text-gray-600 min-w-[100px] text-right">
+                                                                {formatDistanceToNow(new Date(ticket.called_at), { 
+                                                                    addSuffix: true, 
+                                                                    locale: fr 
+                                                                })}
+                                                            </div>
+                                                            
+                                                            {/* Animation pour le premier ticket */}
+                                                            {index === 0 && (
+                                                                <ChevronRight className="w-6 h-6 text-yellow-600 animate-pulse" />
+                                                            )}
                                                         </div>
                                                     </div>
-                                                </div>
-                                            </div>
+                                                );
+                                            })}
                                         </div>
-                                    ))}
-                                </div>
+                                    </div>
+                                ) : (
+                                    <div className="h-full flex items-center justify-center">
+                                        <div className="text-center text-gray-500">
+                                            <Volume2 className="w-16 h-16 mx-auto mb-4 opacity-50" />
+                                            <p className="text-xl mb-2">Aucun ticket appelé récemment</p>
+                                            <p>Les prochains tickets appelés s'afficheront ici</p>
+                                        </div>
+                                    </div>
+                                )}
                             </CardContent>
                         </Card>
                     </div>
 
-                    {/* Colonne latérale - Files d'attente */}
+                    {/* Panel des services et files d'attente */}
                     <div className="space-y-6">
-                        <Card className="bg-white/10 backdrop-blur-sm border-white/20 text-white">
-                            <CardHeader>
-                                <CardTitle className="text-xl flex items-center gap-2">
-                                    <Users className="w-6 h-6" />
-                                    Files d'attente
+                        {/* État des services */}
+                        <Card className="bg-white/95 backdrop-blur-sm border-0 shadow-2xl">
+                            <CardHeader className="bg-gradient-to-r from-green-600 to-green-700 text-white">
+                                <CardTitle className="text-xl flex items-center">
+                                    <TrendingUp className="w-5 h-5 mr-2" />
+                                    État des services
                                 </CardTitle>
                             </CardHeader>
-                            <CardContent>
-                                <div className="space-y-4">
-                                    {waitingQueues.map(({ service, waiting_count }) => (
+                            
+                            <CardContent className="p-4">
+                                <div className="space-y-3">
+                                    {site.services.map((service) => (
                                         <div 
-                                            key={service.id}
-                                            className="flex items-center justify-between p-4 bg-white/5 rounded-lg border border-white/10"
+                                            key={service.id} 
+                                            className="flex items-center justify-between p-3 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors"
                                         >
-                                            <div className="flex items-center gap-3">
+                                            <div className="flex items-center">
                                                 <div 
-                                                    className="w-4 h-4 rounded-full"
+                                                    className="w-4 h-4 rounded-full mr-3"
                                                     style={{ backgroundColor: service.color }}
                                                 />
                                                 <div>
-                                                    <div className="font-semibold text-lg">
-                                                        {service.short_code}
-                                                    </div>
-                                                    <div className="text-sm text-white/70">
+                                                    <div className="font-medium text-gray-800">
                                                         {service.name}
+                                                    </div>
+                                                    <div className="text-sm text-gray-600">
+                                                        {service.short_code}
                                                     </div>
                                                 </div>
                                             </div>
-                                            <div className="text-center">
-                                                <div className="text-2xl font-bold text-blue-400">
-                                                    {waiting_count}
+                                            
+                                            <div className="text-right">
+                                                <div className="text-lg font-bold text-blue-600">
+                                                    {service.waiting_count || 0}
                                                 </div>
-                                                <div className="text-xs text-white/60">
-                                                    en attente
-                                                </div>
+                                                <div className="text-xs text-gray-500">en attente</div>
                                             </div>
                                         </div>
                                     ))}
@@ -207,22 +286,23 @@ export default function DisplayPage({ site }: DisplayPageProps) {
 
                         {/* Annonces */}
                         {site.announcements && site.announcements.length > 0 && (
-                            <Card className="bg-orange-500/20 backdrop-blur-sm border-orange-400/50 text-white">
-                                <CardHeader>
-                                    <CardTitle className="text-lg text-orange-400">
-                                        📢 Annonces
-                                    </CardTitle>
+                            <Card className="bg-white/95 backdrop-blur-sm border-0 shadow-2xl">
+                                <CardHeader className="bg-gradient-to-r from-purple-600 to-purple-700 text-white">
+                                    <CardTitle className="text-xl">Informations</CardTitle>
                                 </CardHeader>
-                                <CardContent>
+                                
+                                <CardContent className="p-4">
                                     <div className="space-y-3">
-                                        {site.announcements
-                                            .filter(a => a.is_active)
-                                            .map((announcement) => (
-                                            <div 
-                                                key={announcement.id}
-                                                className="p-3 bg-white/10 rounded-lg text-sm"
-                                            >
-                                                {announcement.message}
+                                        {site.announcements.slice(0, 3).map((announcement) => (
+                                            <div key={announcement.id} className="p-3 bg-purple-50 border-l-4 border-purple-500 rounded">
+                                                <div className="font-medium text-purple-900 text-sm">
+                                                    {announcement.title}
+                                                </div>
+                                                {announcement.message && (
+                                                    <div className="text-purple-700 text-xs mt-1">
+                                                        {announcement.message}
+                                                    </div>
+                                                )}
                                             </div>
                                         ))}
                                     </div>
@@ -230,19 +310,28 @@ export default function DisplayPage({ site }: DisplayPageProps) {
                             </Card>
                         )}
 
-                        {/* Instructions */}
-                        <Card className="bg-white/5 backdrop-blur-sm border-white/20 text-white">
+                        {/* Guichets actifs */}
+                        <Card className="bg-white/95 backdrop-blur-sm border-0 shadow-2xl">
+                            <CardHeader className="bg-gradient-to-r from-orange-600 to-orange-700 text-white">
+                                <CardTitle className="text-xl">Guichets</CardTitle>
+                            </CardHeader>
+                            
                             <CardContent className="p-4">
-                                <div className="text-center text-sm space-y-2">
-                                    <p className="text-white/80">
-                                        🎫 Prenez votre ticket à la borne
-                                    </p>
-                                    <p className="text-white/80">
-                                        📱 Scannez le QR code pour suivre
-                                    </p>
-                                    <p className="text-white/80">
-                                        🔊 Écoutez l'appel de votre numéro
-                                    </p>
+                                <div className="grid grid-cols-1 gap-2">
+                                    {site.counters.map((counter) => (
+                                        <div 
+                                            key={counter.id}
+                                            className="flex items-center justify-between p-2 bg-gray-50 rounded"
+                                        >
+                                            <div className="font-medium text-gray-800">
+                                                {counter.name}
+                                            </div>
+                                            <div className="flex items-center">
+                                                <div className="w-2 h-2 bg-green-500 rounded-full mr-2"></div>
+                                                <span className="text-sm text-green-600">Actif</span>
+                                            </div>
+                                        </div>
+                                    ))}
                                 </div>
                             </CardContent>
                         </Card>

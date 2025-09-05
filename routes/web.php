@@ -66,10 +66,39 @@ Route::get('/operator/{site?}', function ($siteId = 1) {
 
 Route::get('/display/{site?}', function ($siteId = 1) {
     $site = Site::with(['services', 'counters', 'announcements'])
+        ->where('is_active', true)
         ->findOrFail($siteId);
     
+    // Récupérer les tickets appelés récemment (dernières 2 heures)
+    $recentCalledTickets = \App\Models\Ticket::with(['service', 'counter'])
+        ->where('site_id', $siteId)
+        ->whereIn('status', [TicketStatus::CALLED, TicketStatus::IN_SERVICE])
+        ->where('called_at', '>=', now()->subHours(2))
+        ->orderBy('called_at', 'desc')
+        ->limit(10)
+        ->get();
+    
+    // Statistiques par service pour aujourd'hui
+    $site->services->each(function ($service) {
+        $service->waiting_count = $service->tickets()
+            ->where('status', TicketStatus::PENDING)
+            ->whereDate('created_at', today())
+            ->count();
+        $service->served_count = $service->tickets()
+            ->where('status', TicketStatus::DONE)
+            ->whereDate('created_at', today())
+            ->count();
+        $service->average_wait_time = $service->tickets()
+            ->whereDate('created_at', today())
+            ->whereNotNull('called_at')
+            ->selectRaw('AVG(TIMESTAMPDIFF(MINUTE, created_at, called_at)) as avg_wait')
+            ->value('avg_wait') ?? 0;
+    });
+    
     return Inertia::render('display/index', [
-        'site' => $site
+        'site' => $site,
+        'recentTickets' => $recentCalledTickets,
+        'currentDateTime' => now()->toISOString(),
     ]);
 })->name('display.index');
 
