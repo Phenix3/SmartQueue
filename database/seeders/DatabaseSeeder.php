@@ -2,13 +2,14 @@
 
 namespace Database\Seeders;
 
-use App\Models\User;
-use App\Models\Organization;
-use App\Models\Site;
-use App\Models\Service;
-use App\Models\Counter;
 use App\UserRole;
+use App\Models\Site;
+use App\Models\User;
+use App\Models\Counter;
+use App\Models\Service;
+use App\Models\Organization;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Hash;
 
 class DatabaseSeeder extends Seeder
 {
@@ -84,7 +85,7 @@ class DatabaseSeeder extends Seeder
         User::create([
             'name' => 'Admin Principal',
             'email' => 'admin@smartqueue.com',
-            'password' => 'password',
+            'password' => Hash::make('password'),
             'role' => UserRole::ADMIN,
             'site_id' => $site->id,
         ]);
@@ -92,7 +93,7 @@ class DatabaseSeeder extends Seeder
         User::create([
             'name' => 'Agent Test',
             'email' => 'agent@smartqueue.com', 
-            'password' => 'password',
+            'password' => Hash::make('password'),
             'role' => UserRole::AGENT,
             'site_id' => $site->id,
         ]);
@@ -100,7 +101,7 @@ class DatabaseSeeder extends Seeder
         User::create([
             'name' => 'Agent 2',
             'email' => 'agent2@smartqueue.com',
-            'password' => 'password', 
+            'password' => Hash::make('password'), 
             'role' => UserRole::AGENT,
             'site_id' => $site->id,
         ]);
