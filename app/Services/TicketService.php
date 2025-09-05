@@ -7,6 +7,9 @@ use App\Models\Service;
 use App\Models\Counter;
 use App\TicketStatus;
 use App\TicketChannel;
+use App\Events\TicketCreated;
+use App\Events\TicketUpdated;
+use App\Events\QueueUpdated;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -44,6 +47,10 @@ class TicketService
                 'channel' => $channel->value,
             ]);
 
+            // Dispatch events for real-time updates
+            TicketCreated::dispatch($ticket->load(['site', 'service']));
+            QueueUpdated::dispatch($ticket->site_id, $ticket->service_id);
+
             return $ticket->load(['site', 'service']);
         });
     }
@@ -62,6 +69,8 @@ class TicketService
                 throw new \Exception('Counter does not belong to the same site as ticket');
             }
 
+            $oldStatus = $ticket->status;
+            
             $ticket->update([
                 'status' => TicketStatus::CALLED,
                 'counter_id' => $counterId,
@@ -73,6 +82,14 @@ class TicketService
                 'number' => $ticket->number,
                 'counter' => $counter->name,
             ]);
+
+            // Dispatch events for real-time updates
+            TicketUpdated::dispatch($ticket->load(['site', 'service', 'counter']), [
+                'status' => ['from' => $oldStatus->value, 'to' => TicketStatus::CALLED->value],
+                'counter_id' => ['from' => null, 'to' => $counterId],
+                'called_at' => ['from' => null, 'to' => now()->toISOString()],
+            ]);
+            QueueUpdated::dispatch($ticket->site_id, $ticket->service_id);
 
             return $ticket->load(['site', 'service', 'counter']);
         });
@@ -87,6 +104,8 @@ class TicketService
                 throw new \Exception('Ticket cannot be marked as done in current status: ' . $ticket->status->value);
             }
 
+            $oldStatus = $ticket->status;
+            
             $ticket->update([
                 'status' => TicketStatus::DONE,
                 'finished_at' => now(),
@@ -96,6 +115,13 @@ class TicketService
                 'ticket_id' => $ticket->id,
                 'number' => $ticket->number,
             ]);
+
+            // Dispatch events for real-time updates
+            TicketUpdated::dispatch($ticket->load(['site', 'service', 'counter']), [
+                'status' => ['from' => $oldStatus->value, 'to' => TicketStatus::DONE->value],
+                'finished_at' => ['from' => null, 'to' => now()->toISOString()],
+            ]);
+            QueueUpdated::dispatch($ticket->site_id, $ticket->service_id);
 
             return $ticket->load(['site', 'service', 'counter']);
         });
@@ -120,6 +146,13 @@ class TicketService
                 'number' => $ticket->number,
             ]);
 
+            // Dispatch events for real-time updates
+            TicketUpdated::dispatch($ticket->load(['site', 'service', 'counter']), [
+                'status' => ['from' => TicketStatus::CALLED->value, 'to' => TicketStatus::NO_SHOW->value],
+                'finished_at' => ['from' => null, 'to' => now()->toISOString()],
+            ]);
+            QueueUpdated::dispatch($ticket->site_id, $ticket->service_id);
+
             return $ticket->load(['site', 'service', 'counter']);
         });
     }
@@ -138,6 +171,9 @@ class TicketService
                 throw new \Exception('Cannot transfer ticket to service in different site');
             }
 
+            $oldServiceId = $ticket->service_id;
+            $oldStatus = $ticket->status;
+            
             $ticket->update([
                 'service_id' => $newServiceId,
                 'status' => TicketStatus::PENDING,
@@ -152,6 +188,16 @@ class TicketService
                 'to_service' => $newService->name,
             ]);
 
+            // Dispatch events for both old and new services
+            TicketUpdated::dispatch($ticket->load(['site', 'service']), [
+                'service_id' => ['from' => $oldServiceId, 'to' => $newServiceId],
+                'status' => ['from' => $oldStatus->value, 'to' => TicketStatus::PENDING->value],
+                'counter_id' => ['from' => $ticket->counter_id, 'to' => null],
+                'called_at' => ['from' => $ticket->called_at, 'to' => null],
+            ]);
+            QueueUpdated::dispatch($ticket->site_id, $oldServiceId);
+            QueueUpdated::dispatch($ticket->site_id, $newServiceId);
+
             return $ticket->load(['site', 'service']);
         });
     }
@@ -164,6 +210,8 @@ class TicketService
             throw new \Exception('Ticket is already finished');
         }
 
+        $oldStatus = $ticket->status;
+        
         $ticket->update([
             'status' => TicketStatus::CANCELLED,
             'finished_at' => now(),
@@ -173,6 +221,13 @@ class TicketService
             'ticket_id' => $ticket->id,
             'number' => $ticket->number,
         ]);
+
+        // Dispatch events for real-time updates
+        TicketUpdated::dispatch($ticket->load(['site', 'service']), [
+            'status' => ['from' => $oldStatus->value, 'to' => TicketStatus::CANCELLED->value],
+            'finished_at' => ['from' => null, 'to' => now()->toISOString()],
+        ]);
+        QueueUpdated::dispatch($ticket->site_id, $ticket->service_id);
 
         return $ticket->load(['site', 'service']);
     }
