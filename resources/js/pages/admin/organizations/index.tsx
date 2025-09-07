@@ -181,8 +181,14 @@ const OrganizationsIndex: React.FC<Props> = ({ organizations }) => {
                               >
                                 <span className="font-medium">{site.name}</span>
                                 <span
-                                  className={`px-2 py-1 text-xs rounded-full ${\n                                    site.is_active\n                                      ? 'bg-green-100 text-green-800'\n                                      : 'bg-gray-100 text-gray-800'\n                                  }`}
-                                >\n                                  {site.is_active ? 'Actif' : 'Inactif'}\n                                </span>
+                                  className={`px-2 py-1 text-xs rounded-full ${
+                                    site.is_active
+                                      ? 'bg-green-100 text-green-800'
+                                      : 'bg-gray-100 text-gray-800'
+                                  }`}
+                                >
+                                  {site.is_active ? 'Actif' : 'Inactif'}
+                                </span>
                               </Link>
                             ))}
                           </div>

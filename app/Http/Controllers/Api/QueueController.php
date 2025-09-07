@@ -87,7 +87,7 @@ class QueueController extends Controller
         ]);
 
         try {
-            $nextTicket = $this->queueService->getNextTicketForService($validated['service_id']);
+            $nextTicket = $this->queueService->getNextTicket($validated['service_id']);
             
             if (!$nextTicket) {
                 return response()->json([
