@@ -5,7 +5,7 @@ import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { createRoot } from 'react-dom/client';
 import { initializeTheme } from './hooks/use-appearance';
 import { PWAManager } from './components/pwa/pwa-manager';
-import './echo'; // Initialize Laravel Echo
+// import './echo'; // Initialize Laravel Echo - Disabled for now, using polling instead
 
 const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
 

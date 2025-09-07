@@ -58,7 +58,7 @@ export function usePWA(config: PWAConfig = {}) {
       }
     }
     throw new Error('Service Worker not supported');
-  }, [config]);
+  }, []);
 
   // Appliquer la mise à jour du Service Worker
   const applyUpdate = useCallback(() => {
@@ -183,8 +183,12 @@ export function usePWA(config: PWAConfig = {}) {
     // Installation automatique du Service Worker
     installServiceWorker().catch(console.error);
 
-    // Détecter l'installation (une seule fois)
-    detectInstallation();
+    // Détecter l'installation initiale
+    const isStandalone = window.matchMedia('(display-mode: standalone)').matches ||
+                        (window.navigator as any).standalone ||
+                        document.referrer.includes('android-app://');
+    
+    setStatus(prev => ({ ...prev, isInstalled: isStandalone }));
 
     // Prompt d'installation PWA
     const handleBeforeInstallPrompt = (e: any) => {
@@ -212,7 +216,12 @@ export function usePWA(config: PWAConfig = {}) {
 
     // Changement du mode d'affichage
     const mediaQuery = window.matchMedia('(display-mode: standalone)');
-    const handleDisplayModeChange = () => detectInstallation();
+    const handleDisplayModeChange = () => {
+      const isStandalone = window.matchMedia('(display-mode: standalone)').matches ||
+                          (window.navigator as any).standalone ||
+                          document.referrer.includes('android-app://');
+      setStatus(prev => ({ ...prev, isInstalled: isStandalone }));
+    };
 
     // Écouter les événements
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
@@ -227,7 +236,7 @@ export function usePWA(config: PWAConfig = {}) {
       window.removeEventListener('offline', handleOffline);
       mediaQuery.removeEventListener('change', handleDisplayModeChange);
     };
-  }, [installServiceWorker, config, registration, syncOfflineActions]);
+  }, [installServiceWorker, registration, syncOfflineActions]);
 
   return {
     status,
