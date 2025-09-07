@@ -20,7 +20,8 @@
       "Bash(copy:*)",
       "Bash(copy \"icon-192x192.svg\" \"icon-128x128.png\")",
       "Bash(npm run dev:*)",
-      "mcp__laravel-boost__last-error"
+      "mcp__laravel-boost__last-error",
+      "Bash(php:*)"
     ]
   },
   "enableAllProjectMcpServers": true,

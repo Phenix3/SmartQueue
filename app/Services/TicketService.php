@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Ticket;
 use App\Models\Service;
 use App\Models\Counter;
+use App\Models\TicketSequence;
 use App\TicketStatus;
 use App\TicketChannel;
 use App\Events\TicketCreated;
@@ -24,21 +25,46 @@ class TicketService
                 throw new \Exception('Service not active');
             }
 
-            // Générer le numéro de séquence pour aujourd'hui
-            $seq = $this->getNextSequenceNumber($serviceId);
+            // Générer le numéro de ticket avec retry en cas de conflit
+            $maxRetries = 5;
+            $ticket = null;
             
-            // Générer le numéro de ticket
-            $ticketNumber = $service->short_code . '-' . str_pad($seq, 3, '0', STR_PAD_LEFT);
+            for ($i = 0; $i < $maxRetries; $i++) {
+                try {
+                    // Générer le numéro de séquence pour aujourd'hui
+                    $seq = $this->getNextSequenceNumber($serviceId);
+                    
+                    // Générer le numéro de ticket
+                    $ticketNumber = $service->short_code . '-' . str_pad($seq, 3, '0', STR_PAD_LEFT);
 
-            $ticket = Ticket::create([
-                'site_id' => $service->site_id,
-                'service_id' => $serviceId,
-                'number' => $ticketNumber,
-                'seq' => $seq,
-                'status' => TicketStatus::PENDING,
-                'priority' => $priority,
-                'channel' => $channel,
-            ]);
+                    $ticket = Ticket::create([
+                        'site_id' => $service->site_id,
+                        'service_id' => $serviceId,
+                        'number' => $ticketNumber,
+                        'seq' => $seq,
+                        'status' => TicketStatus::PENDING,
+                        'priority' => $priority,
+                        'channel' => $channel,
+                    ]);
+                    
+                    break; // Succès, sortir de la boucle
+                } catch (\Illuminate\Database\QueryException $e) {
+                    // Si c'est une violation de contrainte unique sur le numéro
+                    if ($e->getCode() === '23000' && str_contains($e->getMessage(), 'tickets_number_unique')) {
+                        if ($i === $maxRetries - 1) {
+                            throw new \Exception('Unable to generate unique ticket number after ' . $maxRetries . ' attempts');
+                        }
+                        // Attendre un peu avant de réessayer
+                        usleep(10000); // 10ms
+                        continue;
+                    }
+                    throw $e; // Re-lancer l'exception si ce n'est pas le problème attendu
+                }
+            }
+            
+            if (!$ticket) {
+                throw new \Exception('Failed to create ticket');
+            }
 
             Log::info('Ticket created', [
                 'ticket_id' => $ticket->id,
@@ -234,14 +260,25 @@ class TicketService
 
     private function getNextSequenceNumber(int $serviceId): int
     {
-        $today = now()->startOfDay();
+        $today = now()->format('Y-m-d');
         
-        $lastTicket = Ticket::where('service_id', $serviceId)
-            ->where('created_at', '>=', $today)
-            ->orderByDesc('seq')
-            ->first();
-
-        return $lastTicket ? $lastTicket->seq + 1 : 1;
+        // Utiliser upsert atomique avec la table ticket_sequences
+        $result = DB::statement(
+            "INSERT INTO ticket_sequences (service_id, date, last_sequence, created_at, updated_at) 
+             VALUES (?, ?, 1, NOW(), NOW()) 
+             ON DUPLICATE KEY UPDATE 
+                last_sequence = last_sequence + 1,
+                updated_at = NOW()",
+            [$serviceId, $today]
+        );
+        
+        // Récupérer la valeur mise à jour
+        $sequence = DB::selectOne(
+            "SELECT last_sequence FROM ticket_sequences WHERE service_id = ? AND date = ?",
+            [$serviceId, $today]
+        );
+        
+        return $sequence->last_sequence;
     }
 
     public function getServiceStats(int $serviceId): array
