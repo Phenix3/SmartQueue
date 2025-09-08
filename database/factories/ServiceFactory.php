@@ -18,7 +18,7 @@ class ServiceFactory extends Factory
     public function definition(): array
     {
         $services = ['Urologie', 'Néphrologie', 'Résultats', 'Cardiologie', 'Dermatologie'];
-        $codes = ['URO', 'NEP', 'RES', 'CAR', 'DER'];
+        $codes = ['UR', 'NE', 'RE', 'CA', 'DE'];
         $colors = ['#3B82F6', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6'];
         
         $index = fake()->numberBetween(0, 4);
@@ -27,9 +27,7 @@ class ServiceFactory extends Factory
             'site_id' => Site::factory(),
             'name' => $services[$index],
             'short_code' => $codes[$index],
-            'description' => fake()->sentence(),
             'color' => $colors[$index],
-            'estimated_wait_minutes' => fake()->numberBetween(5, 30),
             'strategy' => null,
             'is_active' => true,
         ];

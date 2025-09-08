@@ -20,11 +20,9 @@ class SiteFactory extends Factory
         return [
             'organization_id' => Organization::factory(),
             'name' => fake()->company() . ' - ' . fake()->city(),
-            'address' => fake()->address(),
-            'phone' => fake()->phoneNumber(),
-            'email' => fake()->companyEmail(),
-            'timezone' => 'Europe/Paris',
+            'short_code' => strtoupper(fake()->lexify('???')),
             'is_active' => true,
+            'settings' => null,
         ];
     }
 }

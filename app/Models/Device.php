@@ -11,9 +11,14 @@ class Device extends Model
 {
     protected $fillable = [
         'site_id',
+        'name',
         'type',
+        'identifier',
+        'location',
+        'is_active',
         'token',
         'last_seen_at',
+        'ip_address',
         'settings',
     ];
 
@@ -21,6 +26,7 @@ class Device extends Model
     {
         return [
             'type' => DeviceType::class,
+            'is_active' => 'boolean',
             'last_seen_at' => 'datetime',
             'settings' => 'array',
         ];

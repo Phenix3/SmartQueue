@@ -24,8 +24,11 @@ class SiteController extends Controller
             ])
             ->get();
 
+        $organizations = Organization::orderBy('name')->get(['id', 'name']);
+
         return Inertia::render('admin/sites/index', [
-            'sites' => $sites
+            'sites' => $sites,
+            'organizations' => $organizations
         ]);
     }
 
