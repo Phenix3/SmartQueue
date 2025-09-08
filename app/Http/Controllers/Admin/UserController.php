@@ -207,6 +207,9 @@ class UserController extends Controller
             ['value' => UserRole::ADMIN->value, 'label' => 'Administrateur'],
             ['value' => UserRole::MANAGER->value, 'label' => 'Gestionnaire'],
             ['value' => UserRole::OPERATOR->value, 'label' => 'Opérateur'],
+            ['value' => UserRole::AGENT->value, 'label' => 'Agent'],
+            ['value' => UserRole::DISPLAY->value, 'label' => 'Affichage'],
+            ['value' => UserRole::KIOSK->value, 'label' => 'Borne'],
         ];
     }
 
@@ -216,6 +219,9 @@ class UserController extends Controller
             UserRole::ADMIN => 'Administrateur',
             UserRole::MANAGER => 'Gestionnaire',
             UserRole::OPERATOR => 'Opérateur',
+            UserRole::AGENT => 'Agent',
+            UserRole::DISPLAY => 'Affichage',
+            UserRole::KIOSK => 'Borne',
         };
     }
 }
