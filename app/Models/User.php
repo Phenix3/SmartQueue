@@ -27,6 +27,9 @@ class User extends Authenticatable
         'password',
         'role',
         'site_id',
+        'is_active',
+        'counter_id',
+        'last_activity_at',
     ];
 
     /**
@@ -50,6 +53,8 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'role' => UserRole::class,
+            'is_active' => 'boolean',
+            'last_activity_at' => 'datetime',
         ];
     }
 
