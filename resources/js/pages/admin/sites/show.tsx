@@ -70,10 +70,23 @@ interface Stats {
 
 interface Props {
   site: Site;
-  stats: Stats;
+  stats?: Stats;
 }
 
 const SiteShow: React.FC<Props> = ({ site, stats }) => {
+  // Valeurs par défaut pour les stats
+  const defaultStats: Stats = {
+    tickets_today: 0,
+    tickets_pending: 0,
+    tickets_completed_today: 0,
+    average_wait_time: 0,
+    services_active: site.services?.filter(s => s.is_active).length || 0,
+    counters_active: site.counters?.filter(c => c.is_active).length || 0,
+    devices_online: site.devices?.filter(d => d.is_active).length || 0,
+    users_active: site.users?.filter(u => u.is_active).length || 0,
+  };
+
+  const siteStats = stats || defaultStats;
   const getRoleLabel = (role: string) => {
     const roles: Record<string, string> = {
       'ADMIN': 'Administrateur',
@@ -162,7 +175,7 @@ const SiteShow: React.FC<Props> = ({ site, stats }) => {
                 <Activity className="h-4 w-4 text-muted-foreground" />
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold">{stats.tickets_today}</div>
+                <div className="text-2xl font-bold">{siteStats.tickets_today}</div>
               </CardContent>
             </Card>
 
@@ -172,7 +185,7 @@ const SiteShow: React.FC<Props> = ({ site, stats }) => {
                 <Users className="h-4 w-4 text-yellow-500" />
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold text-yellow-600">{stats.tickets_pending}</div>
+                <div className="text-2xl font-bold text-yellow-600">{siteStats.tickets_pending}</div>
               </CardContent>
             </Card>
 
@@ -182,7 +195,7 @@ const SiteShow: React.FC<Props> = ({ site, stats }) => {
                 <Activity className="h-4 w-4 text-green-500" />
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold text-green-600">{stats.tickets_completed_today}</div>
+                <div className="text-2xl font-bold text-green-600">{siteStats.tickets_completed_today}</div>
               </CardContent>
             </Card>
 
@@ -193,11 +206,11 @@ const SiteShow: React.FC<Props> = ({ site, stats }) => {
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold">
-                  {stats.average_wait_time > 0 ? `${Math.round(stats.average_wait_time)}min` : '--'}
+                  {siteStats.average_wait_time > 0 ? `${Math.round(siteStats.average_wait_time)}min` : '--'}
                 </div>
-                {stats.peak_hour && (
+                {siteStats.peak_hour && (
                   <p className="text-xs text-muted-foreground mt-1">
-                    Pic: {stats.peak_hour}
+                    Pic: {siteStats.peak_hour}
                   </p>
                 )}
               </CardContent>
