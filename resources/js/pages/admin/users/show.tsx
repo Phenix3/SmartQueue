@@ -1,5 +1,5 @@
-import React from 'react';
-import { Head, Link } from '@inertiajs/react';
+import React, { useState } from 'react';
+import { Head, Link, router } from '@inertiajs/react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { ArrowLeft, Edit, Users, Shield, UserCheck, Clock, Activity, Key, Power, Mail, MapPin, BarChart3 } from 'lucide-react';
 
@@ -34,6 +34,81 @@ interface Props {
   user: User;
   userStats: UserStats;
 }
+
+// Component pour les actions rapides
+const UserQuickActions: React.FC<{ user: User }> = ({ user }) => {
+  const [isLoading, setIsLoading] = useState<string | null>(null);
+
+  const handleResetPassword = async () => {
+    if (!confirm('Êtes-vous sûr de vouloir réinitialiser le mot de passe de cet utilisateur ? Un nouveau mot de passe sera généré et envoyé par email.')) {
+      return;
+    }
+
+    setIsLoading('reset-password');
+    router.put(`/admin/users/${user.id}/reset-password`, {}, {
+      onFinish: () => setIsLoading(null),
+      onSuccess: () => {
+        // Optionnel: afficher une notification de succès
+      }
+    });
+  };
+
+  const handleToggleStatus = async () => {
+    const action = user.is_active ? 'désactiver' : 'activer';
+    const message = user.is_active 
+      ? 'Êtes-vous sûr de vouloir désactiver ce compte ? L\'utilisateur ne pourra plus se connecter.'
+      : 'Êtes-vous sûr de vouloir activer ce compte ? L\'utilisateur pourra se connecter.';
+    
+    if (!confirm(message)) {
+      return;
+    }
+
+    setIsLoading('toggle-status');
+    router.put(`/admin/users/${user.id}/toggle-status`, {}, {
+      onFinish: () => setIsLoading(null),
+      onSuccess: () => {
+        // Optionnel: afficher une notification de succès
+      }
+    });
+  };
+
+  return (
+    <>
+      <button
+        onClick={handleResetPassword}
+        disabled={isLoading !== null}
+        className="w-full flex items-center justify-center px-4 py-2 bg-blue-100 text-blue-700 rounded-lg hover:bg-blue-200 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+      >
+        <Key className="h-4 w-4 mr-2" />
+        {isLoading === 'reset-password' ? 'Réinitialisation...' : 'Réinitialiser mot de passe'}
+      </button>
+
+      <Link
+        href={`/admin/users/${user.id}/sessions`}
+        className="w-full flex items-center justify-center px-4 py-2 bg-purple-100 text-purple-700 rounded-lg hover:bg-purple-200 transition-colors"
+      >
+        <Activity className="h-4 w-4 mr-2" />
+        Voir les sessions
+      </Link>
+
+      <button
+        onClick={handleToggleStatus}
+        disabled={isLoading !== null}
+        className={`w-full flex items-center justify-center px-4 py-2 rounded-lg disabled:opacity-50 disabled:cursor-not-allowed transition-colors ${
+          user.is_active
+            ? 'bg-red-100 text-red-700 hover:bg-red-200'
+            : 'bg-green-100 text-green-700 hover:bg-green-200'
+        }`}
+      >
+        <Power className="h-4 w-4 mr-2" />
+        {isLoading === 'toggle-status'
+          ? (user.is_active ? 'Désactivation...' : 'Activation...')
+          : (user.is_active ? 'Désactiver le compte' : 'Activer le compte')
+        }
+      </button>
+    </>
+  );
+};
 
 const UserShow: React.FC<Props> = ({ user, userStats }) => {
   const getRoleIcon = (role: string) => {
@@ -278,37 +353,7 @@ const UserShow: React.FC<Props> = ({ user, userStats }) => {
                   <CardTitle>Actions rapides</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-3">
-                  <form method="put" action={`/admin/users/${user.id}/reset-password`} className="w-full">
-                    <button
-                      type="submit"
-                      className="w-full flex items-center justify-center px-4 py-2 bg-blue-100 text-blue-700 rounded-lg hover:bg-blue-200 transition-colors"
-                    >
-                      <Key className="h-4 w-4 mr-2" />
-                      Réinitialiser mot de passe
-                    </button>
-                  </form>
-
-                  <Link
-                    href={`/admin/users/${user.id}/sessions`}
-                    className="w-full flex items-center justify-center px-4 py-2 bg-purple-100 text-purple-700 rounded-lg hover:bg-purple-200 transition-colors"
-                  >
-                    <Activity className="h-4 w-4 mr-2" />
-                    Voir les sessions
-                  </Link>
-
-                  <form method="put" action={`/admin/users/${user.id}/toggle-status`} className="w-full">
-                    <button
-                      type="submit"
-                      className={`w-full flex items-center justify-center px-4 py-2 rounded-lg transition-colors ${
-                        user.is_active
-                          ? 'bg-red-100 text-red-700 hover:bg-red-200'
-                          : 'bg-green-100 text-green-700 hover:bg-green-200'
-                      }`}
-                    >
-                      <Power className="h-4 w-4 mr-2" />
-                      {user.is_active ? 'Désactiver le compte' : 'Activer le compte'}
-                    </button>
-                  </form>
+                  <UserQuickActions user={user} />
                 </CardContent>
               </Card>
 
