@@ -260,24 +260,26 @@ class TicketController extends Controller
         $validated = $request->validate([
             'action' => 'required|string|in:call,complete,no_show,transfer,cancel',
             'counter_id' => 'nullable|integer|exists:counters,id',
+            'service_id' => 'nullable|integer|exists:services,id',
         ]);
 
         try {
             $action = $validated['action'];
             $counterId = $validated['counter_id'] ?? null;
+            $serviceId = $validated['service_id'] ?? null;
 
             switch ($action) {
                 case 'call':
                     if (!$counterId) {
                         return response()->json([
                             'success' => false,
-                            'message' => 'Counter ID is required for call action'
+                            'message' => 'ID du guichet requis pour l\'action d\'appel'
                         ], 422);
                     }
                     $result = $this->ticketService->callTicket($ticket->id, $counterId);
                     break;
 
-                case 'complete':
+                case 'done':
                     $result = $this->ticketService->markTicketDone($ticket->id);
                     break;
 
@@ -286,7 +288,13 @@ class TicketController extends Controller
                     break;
 
                 case 'transfer':
-                    $result = $this->ticketService->transferTicket($ticket->id);
+                    if (!$serviceId) {
+                        return response()->json([
+                            'success' => false,
+                            'message' => 'ID du service requis pour l\'action de transfert'
+                        ], 422);
+                    }
+                    $result = $this->ticketService->transferTicket($ticket->id, $serviceId);
                     break;
 
                 case 'cancel':

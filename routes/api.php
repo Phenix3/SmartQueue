@@ -13,9 +13,6 @@ Route::get('/sites/{site}/services', [SiteController::class, 'services']);
 // Public display routes (for TV screens)
 Route::get('/sites/{site}/queue/display', [QueueController::class, 'getDisplayData']);
 
-// Temporary public routes for operator interface (should be protected in production)
-Route::post('/tickets/{ticket}/actions', [TicketController::class, 'performAction']);
-Route::post('/queue/call-next', [QueueController::class, 'callNext']);
 
 // Protected routes (require authentication)
 Route::middleware(['auth:sanctum'])->group(function () {
@@ -25,6 +22,11 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::get('/sites/{site}', [SiteController::class, 'show']);
     Route::get('/sites/{site}/counters', [SiteController::class, 'counters']);
     
+    // Sites
+    Route::get('/sites', [SiteController::class, 'index']);
+    Route::get('/sites/{site}', [SiteController::class, 'show']);
+    Route::get('/sites/{site}/counters', [SiteController::class, 'counters']);
+
     // Tickets (authenticated operations)
     Route::get('/tickets/{ticket}', [TicketController::class, 'show']);
     Route::post('/tickets/{ticket}/actions', [TicketController::class, 'performAction']);
