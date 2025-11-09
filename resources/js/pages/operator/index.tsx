@@ -1,15 +1,18 @@
 import { Head, router } from '@inertiajs/react';
-import { OperatorPageProps, Ticket } from '@/types';
+import { OperatorPageProps, Ticket, Service } from '@/types';
 import { TicketCard } from '@/components/smartqueue/ticket-card';
 import { useState, useEffect } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Users, Clock, CheckCircle, AlertCircle, RefreshCw, Phone, UserCheck, Play, Wifi } from 'lucide-react';
+import { Users, Clock, CheckCircle, AlertCircle, RefreshCw, Phone, UserCheck, Play, Wifi, ArrowRight } from 'lucide-react';
 import { useOperatorUpdates } from '@/hooks/use-realtime-updates';
 import { useToast } from '@/components/ui/toast';
 import { useNotificationSound } from '@/hooks/use-notification-sound';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import api from '@/lib/api';
 
 export default function OperatorPage({ site: initialSite }: OperatorPageProps) {
     const [site, setSite] = useState(initialSite);
@@ -17,10 +20,13 @@ export default function OperatorPage({ site: initialSite }: OperatorPageProps) {
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [lastUpdate, setLastUpdate] = useState<Date>(new Date());
+    const [isTransferDialogOpen, setIsTransferDialogOpen] = useState(false);
+    const [ticketToTransfer, setTicketToTransfer] = useState<Ticket | null>(null);
+    const [transferTargetService, setTransferTargetService] = useState<string>('');
+
     const { addToast, ToastContainer } = useToast();
     const { playNewTicketSound, playSuccessSound, playCallTicketSound } = useNotificationSound();
     
-    // Real-time updates
     const { refreshNow, isPolling } = useOperatorUpdates((updatedSite) => {
         const previousTicketCounts = site.services.reduce((acc, service) => {
             acc[service.id] = service.waiting_count || 0;
@@ -30,7 +36,6 @@ export default function OperatorPage({ site: initialSite }: OperatorPageProps) {
         setSite(updatedSite);
         setLastUpdate(new Date());
         
-        // Notify about new tickets
         updatedSite.services.forEach(service => {
             const previousCount = previousTicketCounts[service.id] || 0;
             const currentCount = service.waiting_count || 0;
@@ -48,44 +53,32 @@ export default function OperatorPage({ site: initialSite }: OperatorPageProps) {
         });
     });
     
-    const handleTicketAction = async (ticketId: number, action: string) => {
+    const handleTicketAction = async (ticketId: number, action: string, params: Record<string, any> = {}) => {
         setIsLoading(true);
         setError(null);
         
         try {
-            const response = await fetch(`/api/tickets/${ticketId}/actions`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Accept': 'application/json',
-                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '',
-                },
-                body: JSON.stringify({
-                    action,
-                    counter_id: selectedCounter
-                }),
+            const response = await api.post(`/tickets/${ticketId}/actions`, {
+                action,
+                counter_id: selectedCounter,
+                ...params
             });
             
-            const data = await response.json();
+            const data = response.data;
             
             if (data.success) {
-                // Trigger immediate refresh after action
                 refreshNow();
                 
-                // Show success notification
                 const actionNames = {
                     'call': 'appelé',
-                    'complete': 'terminé',
+                    'done': 'terminé',
                     'no_show': 'marqué absent',
                     'transfer': 'transféré',
                     'cancel': 'annulé'
                 };
                 
-                if (action === 'call') {
-                    playCallTicketSound();
-                } else {
-                    playSuccessSound();
-                }
+                if (action === 'call') playCallTicketSound();
+                else playSuccessSound();
                 
                 addToast({
                     type: 'success',
@@ -95,12 +88,25 @@ export default function OperatorPage({ site: initialSite }: OperatorPageProps) {
                 });
             } else {
                 setError(data.message || 'Une erreur est survenue');
+                addToast({ type: 'error', title: 'Erreur', description: data.message });
             }
         } catch (err) {
             console.error('Error performing ticket action:', err);
             setError('Erreur de connexion');
         } finally {
             setIsLoading(false);
+            setIsTransferDialogOpen(false);
+        }
+    };
+
+    const openTransferDialog = (ticket: Ticket) => {
+        setTicketToTransfer(ticket);
+        setIsTransferDialogOpen(true);
+    };
+
+    const confirmTransfer = () => {
+        if (ticketToTransfer && transferTargetService) {
+            handleTicketAction(ticketToTransfer.id, 'transfer', { service_id: parseInt(transferTargetService) });
         }
     };
     
@@ -109,20 +115,12 @@ export default function OperatorPage({ site: initialSite }: OperatorPageProps) {
         setError(null);
         
         try {
-            const response = await fetch(`/api/queue/call-next`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Accept': 'application/json',
-                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '',
-                },
-                body: JSON.stringify({
-                    service_id: serviceId,
-                    counter_id: selectedCounter
-                }),
+            const response = await api.post(`/queue/call-next`, {
+                service_id: serviceId,
+                counter_id: selectedCounter
             });
             
-            const data = await response.json();
+            const data = response.data;
             
             if (data.success) {
                 refreshNow();
@@ -378,8 +376,8 @@ export default function OperatorPage({ site: initialSite }: OperatorPageProps) {
                                                                 key={ticket.id}
                                                                 ticket={ticket}
                                                                 onCall={() => handleTicketAction(ticket.id, 'call')}
-                                                                onDone={() => handleTicketAction(ticket.id, 'complete')}
-                                                                onTransfer={() => handleTicketAction(ticket.id, 'transfer')}
+                                                                onDone={() => handleTicketAction(ticket.id, 'done')}
+                                                                onTransfer={() => openTransferDialog(ticket)}
                                                                 onNoShow={() => handleTicketAction(ticket.id, 'no_show')}
                                                             />
                                                         ))}
@@ -406,8 +404,8 @@ export default function OperatorPage({ site: initialSite }: OperatorPageProps) {
                                                                         key={ticket.id}
                                                                         ticket={ticket}
                                                                         onCall={() => handleTicketAction(ticket.id, 'call')}
-                                                                        onDone={() => handleTicketAction(ticket.id, 'complete')}
-                                                                        onTransfer={() => handleTicketAction(ticket.id, 'transfer')}
+                                                                        onDone={() => handleTicketAction(ticket.id, 'done')}
+                                                                        onTransfer={() => openTransferDialog(ticket)}
                                                                         onNoShow={() => handleTicketAction(ticket.id, 'no_show')}
                                                                     />
                                                                 ))}
@@ -431,8 +429,8 @@ export default function OperatorPage({ site: initialSite }: OperatorPageProps) {
                                                                         key={ticket.id}
                                                                         ticket={ticket}
                                                                         onCall={() => handleTicketAction(ticket.id, 'call')}
-                                                                        onDone={() => handleTicketAction(ticket.id, 'complete')}
-                                                                        onTransfer={() => handleTicketAction(ticket.id, 'transfer')}
+                                                                        onDone={() => handleTicketAction(ticket.id, 'done')}
+                                                                        onTransfer={() => openTransferDialog(ticket)}
                                                                         onNoShow={() => handleTicketAction(ticket.id, 'no_show')}
                                                                     />
                                                                 ))}
@@ -462,6 +460,44 @@ export default function OperatorPage({ site: initialSite }: OperatorPageProps) {
                     </Tabs>
                 </div>
             </div>
+
+            {/* Transfer Dialog */}
+            <Dialog open={isTransferDialogOpen} onOpenChange={setIsTransferDialogOpen}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Transférer le ticket {ticketToTransfer?.number}</DialogTitle>
+                        <DialogDescription>
+                            Sélectionnez le nouveau service pour ce ticket. Le ticket sera remis en attente dans la nouvelle file.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="py-4">
+                        <Select onValueChange={setTransferTargetService} value={transferTargetService}>
+                            <SelectTrigger>
+                                <SelectValue placeholder="Choisir un service..." />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {site.services
+                                    .filter(s => s.id !== ticketToTransfer?.service.id)
+                                    .map(s => (
+                                        <SelectItem key={s.id} value={s.id.toString()}>
+                                            {s.name}
+                                        </SelectItem>
+                                    ))
+                                }
+                            </SelectContent>
+                        </Select>
+                    </div>
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setIsTransferDialogOpen(false)}>
+                            Annuler
+                        </Button>
+                        <Button onClick={confirmTransfer} disabled={!transferTargetService || isLoading}>
+                            {isLoading ? 'Transfert...' : 'Confirmer le transfert'}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
             <ToastContainer />
         </>
     );
